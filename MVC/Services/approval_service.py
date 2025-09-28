@@ -1,0 +1,159 @@
+from sqlalchemy.orm import Session
+from sqlalchemy.sql import func
+from datetime import datetime, timezone
+from typing import List, Optional, Dict, Any
+from MVC.Models.user_models import ApprovalRequest, User
+from MVC.Views.approval_views import ApprovalRequestCreate
+from MVC.Services.audit_service import AuditService
+
+
+class ApprovalService:
+    """Service class for approval-related business logic"""
+    
+    def __init__(self, db: Session):
+        self.db = db
+        self.audit_service = AuditService(db)
+    
+    def create_approval_request(
+        self,
+        user_id: int,
+        requested_action: str,
+        requested_by: int,
+        details: Optional[Dict[str, Any]] = None
+    ) -> ApprovalRequest:
+        """Create an approval request."""
+        approval_request = ApprovalRequest(
+            user_id=user_id,
+            requested_action=requested_action,
+            details=details,
+            requested_by=requested_by
+        )
+        
+        self.db.add(approval_request)
+        self.db.commit()
+        self.db.refresh(approval_request)
+        
+        # Log the action
+        self.audit_service.log_action(
+            user_id=requested_by,
+            action="approval_requested",
+            target_user=user_id,
+            details={"action": requested_action, "request_id": approval_request.request_id}
+        )
+        
+        return approval_request
+    
+    def approve_request(self, request_id: int, reviewed_by: int) -> bool:
+        """Approve an approval request."""
+        print(f"DEBUG: Looking for approval request {request_id}")
+        request = self.db.query(ApprovalRequest).filter(ApprovalRequest.request_id == request_id).first()
+        if not request:
+            print(f"DEBUG: Approval request {request_id} not found")
+            return False
+        if request.status != "pending":
+            print(f"DEBUG: Approval request {request_id} status is {request.status}, not pending")
+            return False
+        print(f"DEBUG: Found approval request {request_id} for user {request.user_id}, action: {request.requested_action}")
+        
+        # Update request status
+        request.status = "approved"
+        request.reviewed_by = reviewed_by
+        # Use timezone-aware UTC to match DateTime(timezone=True)
+        request.reviewed_at = datetime.now(timezone.utc)
+        
+        # Execute the requested action
+        if request.requested_action == "create":
+            # User was already created, just approve it
+            print(f"DEBUG: Looking for user {request.user_id} to approve")
+            user = self.db.query(User).filter(User.user_id == request.user_id).first()
+            if not user:
+                print(f"DEBUG: User {request.user_id} not found!")
+                raise ValueError(f"User with ID {request.user_id} not found for approval request {request_id}")
+            print(f"DEBUG: Found user {request.user_id}, setting is_approved=True")
+            user.is_approved = True
+        elif request.requested_action == "edit":
+            # Apply the stored changes
+            if request.details and "update_data" in request.details:
+                user = self.db.query(User).filter(User.user_id == request.user_id).first()
+                if not user:
+                    raise ValueError(f"User with ID {request.user_id} not found for approval request {request_id}")
+                update_data = request.details["update_data"]
+                for field, value in update_data.items():
+                    if hasattr(user, field):
+                        setattr(user, field, value)
+        elif request.requested_action == "delete":
+            # Delete the user
+            user = self.db.query(User).filter(User.user_id == request.user_id).first()
+            if not user:
+                raise ValueError(f"User with ID {request.user_id} not found for approval request {request_id}")
+            self.db.delete(user)
+        
+        print(f"DEBUG: Committing changes to database")
+        try:
+            self.db.commit()
+            print(f"DEBUG: Database commit successful")
+        except Exception as commit_error:
+            print(f"DEBUG: Database commit failed: {type(commit_error).__name__}: {str(commit_error)}")
+            self.db.rollback()
+            # Bubble up a clean error to the controller
+            raise ValueError(f"Database commit failed: {type(commit_error).__name__}: {str(commit_error)}")
+        
+        # Log the action
+        print(f"DEBUG: Logging audit action")
+        self.audit_service.log_action(
+            user_id=reviewed_by,
+            action="request_approved",
+            target_user=request.user_id,
+            details={"request_id": request_id, "action": request.requested_action}
+        )
+        print(f"DEBUG: Audit logging successful")
+        
+        return True
+    
+    def reject_request(self, request_id: int, reviewed_by: int) -> bool:
+        """Reject an approval request."""
+        request = self.db.query(ApprovalRequest).filter(ApprovalRequest.request_id == request_id).first()
+        if not request or request.status != "pending":
+            return False
+        
+        # Update request status
+        request.status = "rejected"
+        request.reviewed_by = reviewed_by
+        # Use timezone-aware UTC to match DateTime(timezone=True)
+        request.reviewed_at = datetime.now(timezone.utc)
+        
+        # If it was a create request, delete the unapproved user
+        if request.requested_action == "create":
+            user = self.db.query(User).filter(User.user_id == request.user_id).first()
+            if user and not user.is_approved:
+                self.db.delete(user)
+        
+        self.db.commit()
+        
+        # Log the action
+        self.audit_service.log_action(
+            user_id=reviewed_by,
+            action="request_rejected",
+            target_user=request.user_id,
+            details={"request_id": request_id, "action": request.requested_action}
+        )
+        
+        return True
+    
+    def get_pending_approvals(self, skip: int = 0, limit: int = 100) -> List[ApprovalRequest]:
+        """Get pending approval requests."""
+        return self.db.query(ApprovalRequest).filter(
+            ApprovalRequest.status == "pending"
+        ).offset(skip).limit(limit).all()
+    
+    def get_user_approval_requests(self, user_id: int) -> List[ApprovalRequest]:
+        """Get approval requests for a specific user."""
+        return self.db.query(ApprovalRequest).filter(
+            ApprovalRequest.user_id == user_id
+        ).order_by(ApprovalRequest.created_at.desc()).all()
+    
+    def get_user_requested_approvals(self, user_id: int) -> List[ApprovalRequest]:
+        """Get approval requests made by a specific user."""
+        return self.db.query(ApprovalRequest).filter(
+            ApprovalRequest.requested_by == user_id
+        ).order_by(ApprovalRequest.created_at.desc()).all()
