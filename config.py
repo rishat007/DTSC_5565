@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     # JWT Configuration
     secret_key: str = "your-secret-key-here-change-in-production"
     algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
+    access_token_expire_minutes: int = 5
     
     # Application Configuration
     app_name: str = "SafeText Guardian API"

@@ -4,7 +4,7 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from database import get_db
 from MVC.Models.user_models import User, Role
 from config import settings
@@ -82,7 +82,8 @@ def get_current_user(
     if user_id is None:
         raise credentials_exception
     
-    user = db.query(User).filter(User.user_id == user_id).first()
+    # Load user with role relationship
+    user = db.query(User).options(joinedload(User.role)).filter(User.user_id == user_id).first()
     if user is None:
         raise credentials_exception
     

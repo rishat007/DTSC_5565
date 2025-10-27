@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
+from sqlalchemy import and_
 from typing import Optional
-from MVC.Models.user_models import Student, User, Role
+from MVC.Models.user_models import Student, User, Role, Class
 from MVC.Views.student_views import StudentCreate
 from MVC.Services.audit_service import AuditService
 
@@ -28,11 +29,23 @@ class StudentService:
         if existing_student:
             raise ValueError("Student record already exists")
         
+        # Verify class exists if class_id is provided
+        if student.class_id:
+            class_obj = self.db.query(Class).filter(
+                and_(
+                    Class.class_id == student.class_id,
+                    Class.is_active == True
+                )
+            ).first()
+            if not class_obj:
+                raise ValueError("Class not found or not active")
+        
         db_student = Student(
             student_id=student.student_id,
             grade_level=student.grade_level,
             parent_id=student.parent_id,
             teacher_id=student.teacher_id,
+            class_id=student.class_id,  # Added class_id
             additional_info=student.additional_info
         )
         
@@ -45,7 +58,10 @@ class StudentService:
             user_id=created_by,
             action="student_created",
             target_user=student.student_id,
-            details={"grade_level": student.grade_level}
+            details={
+                "grade_level": student.grade_level,
+                "class_id": student.class_id
+            }
         )
         
         return db_student
@@ -65,6 +81,10 @@ class StudentService:
     def get_students_by_parent(self, parent_id: int) -> list[Student]:
         """Get students associated with a parent."""
         return self.db.query(Student).filter(Student.parent_id == parent_id).all()
+    
+    def get_students_by_class(self, class_id: int) -> list[Student]:
+        """Get students associated with a class."""
+        return self.db.query(Student).filter(Student.class_id == class_id).all()
     
     def update_student(self, student_id: int, update_data: dict) -> Optional[Student]:
         """Update a student record."""

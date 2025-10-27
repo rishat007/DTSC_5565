@@ -6,30 +6,61 @@ from database import get_db
 from MVC.Models.user_models import User
 from MVC.Views.student_views import StudentCreate, StudentResponse
 from MVC.Views.user_views import UserCreate
+from pydantic import BaseModel
+from typing import Optional, Dict, Any
 from MVC.Services.student_service import StudentService
 from MVC.Services.user_service import UserService
-from MVC.Utils.auth_utils import get_current_teacher_or_parent_user, get_current_approved_user
+from MVC.Utils.auth_utils import get_current_teacher_or_parent_user, get_current_approved_user, get_current_admin_user
+
+# Schema for complete student creation
+class StudentCreateComplete(BaseModel):
+    email: str
+    username: str
+    password: str
+    grade_level: Optional[str] = None
+    parent_id: Optional[int] = None
+    teacher_id: Optional[int] = None
+    class_id: Optional[int] = None  # Added class_id
+    additional_info: Optional[Dict[str, Any]] = None
+
+
+# Custom dependency for student creation (Admin, Teacher, or Parent)
+def get_current_admin_teacher_or_parent_user(current_user: User = Depends(get_current_approved_user)) -> User:
+    """Get current user who can create students (Admin, Teacher, or Parent)."""
+    if not current_user.role:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User role not found"
+        )
+    
+    role_name = current_user.role.role_name
+    if role_name not in ["Admin", "Teacher", "Parent"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin, Teacher, or Parent access required"
+        )
+    
+    return current_user
+
 
 router = APIRouter(prefix="/students", tags=["students"])
 
 
 @router.post("/create", response_model=StudentResponse, status_code=status.HTTP_201_CREATED)
 async def create_student_complete(
-    user_data: dict,
+    student_data: StudentCreateComplete,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_teacher_or_parent_user)
+    current_user: User = Depends(get_current_admin_teacher_or_parent_user)
 ):
     """Create a student with user account and student record in one step."""
     try:
-        # Extract user data and student data
+        # Create user data
         user_create = UserCreate(
-            email=user_data["email"],
-            username=user_data["username"],
-            password=user_data["password"],
+            email=student_data.email,
+            username=student_data.username,
+            password=student_data.password,
             role_id=4  # Student role
         )
-        
-        student_data = user_data.get("student_info", {})
         
         # Create the user first
         user_service = UserService(db)
@@ -41,16 +72,46 @@ async def create_student_complete(
         # Create the student record
         student_create = StudentCreate(
             student_id=db_user.user_id,
-            grade_level=student_data.get("grade_level"),
-            parent_id=student_data.get("parent_id"),
-            teacher_id=student_data.get("teacher_id"),
-            additional_info=student_data.get("additional_info")
+            grade_level=student_data.grade_level,
+            parent_id=student_data.parent_id,
+            teacher_id=student_data.teacher_id,
+            class_id=student_data.class_id,  # Added class_id
+            additional_info=student_data.additional_info
         )
         
         student_service = StudentService(db)
         db_student = student_service.create_student(student_create, current_user.user_id)
         
-        return StudentResponse.from_orm(db_student)
+        # Convert to response format with class info
+        response_data = {
+            "student_id": db_student.student_id,
+            "grade_level": db_student.grade_level,
+            "parent_id": db_student.parent_id,
+            "teacher_id": db_student.teacher_id,
+            "class_id": db_student.class_id,
+            "additional_info": db_student.additional_info,
+            "user": {
+                "user_id": db_user.user_id,
+                "username": db_user.username,
+                "email": db_user.email,
+                "is_approved": db_user.is_approved
+            },
+            "class_info": None
+        }
+        
+        # Add class info if class_id exists
+        if db_student.class_id:
+            from MVC.Services.class_service import ClassService
+            class_service = ClassService(db)
+            class_obj = class_service.get_class(db_student.class_id)
+            if class_obj:
+                response_data["class_info"] = {
+                    "class_id": class_obj.class_id,
+                    "class_name": class_obj.class_name,
+                    "class_code": class_obj.class_code
+                }
+        
+        return StudentResponse(**response_data)
         
     except ValueError as e:
         raise HTTPException(
@@ -69,7 +130,7 @@ async def test_student_endpoint():
 async def create_student_record(
     student: StudentCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_teacher_or_parent_user)
+    current_user: User = Depends(get_current_admin_teacher_or_parent_user)
 ):
     """Create a student record. Teachers and Parents only."""
     try:
@@ -93,7 +154,37 @@ async def get_students(
     """Get list of students."""
     student_service = StudentService(db)
     students = student_service.get_students(skip=skip, limit=limit)
-    return [StudentResponse.from_orm(student) for student in students]
+    
+    # Convert students to response format
+    student_responses = []
+    for student in students:
+        response_data = {
+            "student_id": student.student_id,
+            "grade_level": student.grade_level,
+            "parent_id": student.parent_id,
+            "teacher_id": student.teacher_id,
+            "class_id": student.class_id,
+            "additional_info": student.additional_info,
+            "user": {
+                "user_id": student.user.user_id,
+                "username": student.user.username,
+                "email": student.user.email,
+                "is_approved": student.user.is_approved
+            } if student.user else None,
+            "class_info": None
+        }
+        
+        # Add class info if class_id exists
+        if student.class_id and hasattr(student, 'class_obj') and student.class_obj:
+            response_data["class_info"] = {
+                "class_id": student.class_obj.class_id,
+                "class_name": student.class_obj.class_name,
+                "class_code": student.class_obj.class_code
+            }
+        
+        student_responses.append(StudentResponse(**response_data))
+    
+    return student_responses
 
 
 @router.get("/teacher/{teacher_id}", response_model=List[StudentResponse])
@@ -105,7 +196,37 @@ async def get_students_by_teacher(
     """Get students associated with a teacher."""
     student_service = StudentService(db)
     students = student_service.get_students_by_teacher(teacher_id)
-    return [StudentResponse.from_orm(student) for student in students]
+    
+    # Convert students to response format
+    student_responses = []
+    for student in students:
+        response_data = {
+            "student_id": student.student_id,
+            "grade_level": student.grade_level,
+            "parent_id": student.parent_id,
+            "teacher_id": student.teacher_id,
+            "class_id": student.class_id,
+            "additional_info": student.additional_info,
+            "user": {
+                "user_id": student.user.user_id,
+                "username": student.user.username,
+                "email": student.user.email,
+                "is_approved": student.user.is_approved
+            } if student.user else None,
+            "class_info": None
+        }
+        
+        # Add class info if class_id exists
+        if student.class_id and hasattr(student, 'class_obj') and student.class_obj:
+            response_data["class_info"] = {
+                "class_id": student.class_obj.class_id,
+                "class_name": student.class_obj.class_name,
+                "class_code": student.class_obj.class_code
+            }
+        
+        student_responses.append(StudentResponse(**response_data))
+    
+    return student_responses
 
 
 @router.get("/parent/{parent_id}", response_model=List[StudentResponse])
@@ -117,7 +238,79 @@ async def get_students_by_parent(
     """Get students associated with a parent."""
     student_service = StudentService(db)
     students = student_service.get_students_by_parent(parent_id)
-    return [StudentResponse.from_orm(student) for student in students]
+    
+    # Convert students to response format
+    student_responses = []
+    for student in students:
+        response_data = {
+            "student_id": student.student_id,
+            "grade_level": student.grade_level,
+            "parent_id": student.parent_id,
+            "teacher_id": student.teacher_id,
+            "class_id": student.class_id,
+            "additional_info": student.additional_info,
+            "user": {
+                "user_id": student.user.user_id,
+                "username": student.user.username,
+                "email": student.user.email,
+                "is_approved": student.user.is_approved
+            } if student.user else None,
+            "class_info": None
+        }
+        
+        # Add class info if class_id exists
+        if student.class_id and hasattr(student, 'class_obj') and student.class_obj:
+            response_data["class_info"] = {
+                "class_id": student.class_obj.class_id,
+                "class_name": student.class_obj.class_name,
+                "class_code": student.class_obj.class_code
+            }
+        
+        student_responses.append(StudentResponse(**response_data))
+    
+    return student_responses
+
+
+@router.get("/class/{class_id}", response_model=List[StudentResponse])
+async def get_students_by_class(
+    class_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_approved_user)
+):
+    """Get students associated with a class."""
+    student_service = StudentService(db)
+    students = student_service.get_students_by_class(class_id)
+    
+    # Convert students to response format
+    student_responses = []
+    for student in students:
+        response_data = {
+            "student_id": student.student_id,
+            "grade_level": student.grade_level,
+            "parent_id": student.parent_id,
+            "teacher_id": student.teacher_id,
+            "class_id": student.class_id,
+            "additional_info": student.additional_info,
+            "user": {
+                "user_id": student.user.user_id,
+                "username": student.user.username,
+                "email": student.user.email,
+                "is_approved": student.user.is_approved
+            } if student.user else None,
+            "class_info": None
+        }
+        
+        # Add class info if class_id exists
+        if student.class_id and hasattr(student, 'class_obj') and student.class_obj:
+            response_data["class_info"] = {
+                "class_id": student.class_obj.class_id,
+                "class_name": student.class_obj.class_name,
+                "class_code": student.class_obj.class_code
+            }
+        
+        student_responses.append(StudentResponse(**response_data))
+    
+    return student_responses
 
 
 @router.get("/{student_id}", response_model=StudentResponse)
@@ -136,4 +329,29 @@ async def get_student(
             detail="Student not found"
         )
     
-    return StudentResponse.from_orm(student)
+    # Convert student to response format
+    response_data = {
+        "student_id": student.student_id,
+        "grade_level": student.grade_level,
+        "parent_id": student.parent_id,
+        "teacher_id": student.teacher_id,
+        "class_id": student.class_id,
+        "additional_info": student.additional_info,
+        "user": {
+            "user_id": student.user.user_id,
+            "username": student.user.username,
+            "email": student.user.email,
+            "is_approved": student.user.is_approved
+        } if student.user else None,
+        "class_info": None
+    }
+    
+    # Add class info if class_id exists
+    if student.class_id and hasattr(student, 'class_obj') and student.class_obj:
+        response_data["class_info"] = {
+            "class_id": student.class_obj.class_id,
+            "class_name": student.class_obj.class_name,
+            "class_code": student.class_obj.class_code
+        }
+    
+    return StudentResponse(**response_data)
