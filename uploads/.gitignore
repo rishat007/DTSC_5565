@@ -1,0 +1,3 @@
+# Profile picture uploads - exclude actual images but keep directory structure
+uploads/profile_pictures/*
+!uploads/profile_pictures/.gitkeep
