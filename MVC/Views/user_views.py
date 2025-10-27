@@ -49,6 +49,11 @@ class UserUpdate(BaseModel):
     email: Optional[EmailStr] = None
     username: Optional[str] = None
     role_id: Optional[int] = None
+    profile_picture: Optional[str] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    phone: Optional[str] = None
+    bio: Optional[str] = None
 
     @validator('username')
     def username_must_be_valid(cls, v):
@@ -65,6 +70,11 @@ class UserResponse(UserBase):
     user_id: int
     is_approved: bool
     created_by: Optional[int] = None
+    profile_picture: Optional[str] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    phone: Optional[str] = None
+    bio: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
     role: Optional[dict] = None  # Will be populated with role data

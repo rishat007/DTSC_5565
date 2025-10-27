@@ -1,0 +1,409 @@
+import axios, { AxiosInstance, AxiosResponse } from 'axios'
+import toast from 'react-hot-toast'
+import {
+  User,
+  UserCreate,
+  UserUpdate,
+  LoginRequest,
+  LoginResponse,
+  Role,
+  Class,
+  ClassCreate,
+  ClassUpdate,
+  Student,
+  StudentCreate,
+  StudentCreateComplete,
+  ToxicText,
+  ToxicTextCreate,
+  ToxicTextUpdate,
+  ToxicTextBrowserSubmission,
+  ApprovalRequest,
+  ApprovalUpdate,
+  UserStatistics,
+  ToxicTextStatistics,
+  ClassStatistics,
+  PaginatedResponse,
+  MessageResponse,
+} from '@/types'
+
+class ApiService {
+  private api: AxiosInstance
+
+  constructor() {
+    this.api = axios.create({
+      baseURL: '/api',
+      timeout: 10000,
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    })
+
+    // Request interceptor to add auth token
+    this.api.interceptors.request.use(
+      (config) => {
+        const token = localStorage.getItem('token')
+        if (token) {
+          // Check if token is expired before making request
+          if (this.isTokenExpired(token)) {
+            console.log('Token expired, clearing storage')
+            localStorage.removeItem('token')
+            localStorage.removeItem('user')
+            window.location.href = '/login'
+            return Promise.reject(new Error('Token expired'))
+          }
+          config.headers.Authorization = `Bearer ${token}`
+        }
+        return config
+      },
+      (error) => {
+        return Promise.reject(error)
+      }
+    )
+
+    // Response interceptor for error handling
+    this.api.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        if (error.response?.status === 401) {
+          console.log('Unauthorized access - token expired or invalid')
+          localStorage.removeItem('token')
+          localStorage.removeItem('user')
+          
+          // Only redirect if not already on login page
+          if (window.location.pathname !== '/login') {
+            window.location.href = '/login'
+          }
+        }
+        
+        // Handle different error response formats safely
+        let message = 'An error occurred'
+        
+        if (error.response?.data) {
+          const data = error.response.data
+          
+          if (typeof data.detail === 'string') {
+            message = data.detail
+          } else if (Array.isArray(data.detail)) {
+            // Handle validation errors array
+            message = data.detail.map((err: any) => 
+              typeof err === 'object' && 'msg' in err ? err.msg : String(err)
+            ).join(', ')
+          } else if (typeof data.message === 'string') {
+            message = data.message
+          } else if (typeof data.error === 'string') {
+            message = data.error
+          }
+        } else if (error.message) {
+          message = error.message
+        }
+        
+        toast.error(message)
+        
+        return Promise.reject(error)
+      }
+    )
+  }
+
+  // Auth endpoints
+  async login(credentials: LoginRequest): Promise<LoginResponse> {
+    const response: AxiosResponse<LoginResponse> = await this.api.post('/auth/login', credentials)
+    return response.data
+  }
+
+  async logout(): Promise<void> {
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+  }
+
+  // Helper method to check if token is expired
+  private isTokenExpired(token: string): boolean {
+    try {
+      const tokenPayload = JSON.parse(atob(token.split('.')[1]))
+      const currentTime = Math.floor(Date.now() / 1000)
+      return tokenPayload.exp && tokenPayload.exp < currentTime
+    } catch (error) {
+      console.error('Error parsing token:', error)
+      return true // Consider invalid token as expired
+    }
+  }
+
+  // User endpoints
+  async getUsers(page = 1, size = 10, search = '', role = '', is_approved: boolean | null = null): Promise<PaginatedResponse<User>> {
+    const params: any = { page, size }
+    
+    if (search) params.search = search
+    if (role) params.role = role
+    if (is_approved !== null) params.is_approved = is_approved
+    
+    const response: AxiosResponse<any> = await this.api.get('/users/', { params })
+    
+    // Transform backend response to match frontend expectations
+    const backendData = response.data
+    return {
+      items: backendData.users || [],
+      total: backendData.total || 0,
+      page: backendData.page || page,
+      size: backendData.size || size,
+      pages: backendData.pages || 1
+    }
+  }
+
+  async getUser(userId: number): Promise<User> {
+    const response: AxiosResponse<User> = await this.api.get(`/users/${userId}`)
+    return response.data
+  }
+
+  async createUser(userData: UserCreate): Promise<User> {
+    const response: AxiosResponse<User> = await this.api.post('/users/', userData)
+    return response.data
+  }
+
+  async updateUser(userId: number, userData: UserUpdate): Promise<User> {
+    const response: AxiosResponse<User> = await this.api.put(`/users/${userId}`, userData)
+    return response.data
+  }
+
+  async deleteUser(userId: number): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.delete(`/users/${userId}`)
+    return response.data
+  }
+
+  async getUserStatistics(): Promise<UserStatistics> {
+    const response: AxiosResponse<UserStatistics> = await this.api.get('/users/statistics/overview')
+    return response.data
+  }
+
+  // Role endpoints
+  async getRoles(): Promise<Role[]> {
+    const response: AxiosResponse<Role[]> = await this.api.get('/roles/')
+    return response.data
+  }
+
+  // Class endpoints
+  async getClasses(page = 1, size = 10, search = '', subject = '', grade_level = '', is_active: boolean | null = null): Promise<PaginatedResponse<Class>> {
+    const params: any = { page, size }
+    
+    if (search) params.search = search
+    if (subject) params.subject = subject
+    if (grade_level) params.grade_level = grade_level
+    if (is_active !== null) params.is_active = is_active
+    
+    // Check user role to determine which endpoint to use
+    const user = JSON.parse(localStorage.getItem('user') || '{}')
+    const userRole = user?.role?.role_name
+    
+    let endpoint = '/classes/'
+    if (userRole === 'Teacher') {
+      endpoint = '/classes/teacher/my-classes'
+    }
+    
+    console.log('API Service - User role:', userRole)
+    console.log('API Service - Using endpoint:', endpoint)
+    console.log('API Service - Params:', params)
+    
+    const response: AxiosResponse<any> = await this.api.get(endpoint, { params })
+    console.log('API Service - Response:', response.data)
+    
+    // Transform backend response to match frontend expectations
+    const backendData = response.data
+    return {
+      classes: backendData.classes || [],
+      total: backendData.total || 0,
+      page: backendData.page || page,
+      size: backendData.size || size,
+      pages: backendData.pages || 1
+    }
+  }
+
+  async getClass(classId: number): Promise<Class> {
+    const response: AxiosResponse<Class> = await this.api.get(`/classes/${classId}`)
+    return response.data
+  }
+
+  async createClass(classData: ClassCreate): Promise<Class> {
+    const response: AxiosResponse<Class> = await this.api.post('/classes/', classData)
+    return response.data
+  }
+
+  async updateClass(classId: number, classData: ClassUpdate): Promise<Class> {
+    const response: AxiosResponse<Class> = await this.api.put(`/classes/${classId}`, classData)
+    return response.data
+  }
+
+  async deleteClass(classId: number): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.delete(`/classes/${classId}`)
+    return response.data
+  }
+
+  async assignTeacherToClass(classId: number, teacherId: number): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.post(`/classes/${classId}/teachers/${teacherId}`)
+    return response.data
+  }
+
+  async removeTeacherFromClass(classId: number, teacherId: number): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.delete(`/classes/${classId}/teachers/${teacherId}`)
+    return response.data
+  }
+
+  async assignStudentToClass(classId: number, studentId: number): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.post(`/classes/${classId}/students/${studentId}`)
+    return response.data
+  }
+
+  async removeStudentFromClass(classId: number, studentId: number): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.delete(`/classes/${classId}/students/${studentId}`)
+    return response.data
+  }
+
+  async getClassStatistics(): Promise<ClassStatistics> {
+    const response: AxiosResponse<ClassStatistics> = await this.api.get('/classes/statistics/overview')
+    return response.data
+  }
+
+  // Student endpoints
+  async getStudents(page = 1, size = 10): Promise<Student[]> {
+    const response: AxiosResponse<Student[]> = await this.api.get('/students/', {
+      params: { page, size }
+    })
+    return response.data
+  }
+
+  async getStudent(studentId: number): Promise<Student> {
+    const response: AxiosResponse<Student> = await this.api.get(`/students/${studentId}`)
+    return response.data
+  }
+
+  async createStudent(studentData: StudentCreateComplete): Promise<Student> {
+    const response: AxiosResponse<Student> = await this.api.post('/students/create', studentData)
+    return response.data
+  }
+
+  async updateStudent(studentId: number, studentData: Partial<StudentCreate>): Promise<Student> {
+    const response: AxiosResponse<Student> = await this.api.put(`/students/${studentId}`, studentData)
+    return response.data
+  }
+
+  async deleteStudent(studentId: number): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.delete(`/students/${studentId}`)
+    return response.data
+  }
+
+  async getStudentsByClass(classId: number): Promise<Student[]> {
+    const response: AxiosResponse<Student[]> = await this.api.get(`/students/class/${classId}`)
+    return response.data
+  }
+
+  async getStudentsByTeacher(teacherId: number): Promise<Student[]> {
+    const response: AxiosResponse<Student[]> = await this.api.get(`/students/teacher/${teacherId}`)
+    return response.data
+  }
+
+  async getStudentsByParent(parentId: number): Promise<Student[]> {
+    const response: AxiosResponse<Student[]> = await this.api.get(`/students/parent/${parentId}`)
+    return response.data
+  }
+
+  // Toxic Text endpoints
+  async getToxicTexts(page = 1, size = 10, filters?: {
+    student_id?: number
+    class_id?: number
+    is_resolved?: boolean
+    severity_level?: string
+  }): Promise<PaginatedResponse<ToxicText>> {
+    const response: AxiosResponse<PaginatedResponse<ToxicText>> = await this.api.get('/toxic-texts/', {
+      params: { page, size, ...filters }
+    })
+    return response.data
+  }
+
+  async getToxicText(toxicId: number): Promise<ToxicText> {
+    const response: AxiosResponse<ToxicText> = await this.api.get(`/toxic-texts/${toxicId}`)
+    return response.data
+  }
+
+  async createToxicText(toxicData: ToxicTextCreate): Promise<ToxicText> {
+    const response: AxiosResponse<ToxicText> = await this.api.post('/toxic-texts/', toxicData)
+    return response.data
+  }
+
+  async submitToxicTextFromBrowser(toxicData: ToxicTextBrowserSubmission): Promise<ToxicText> {
+    const response: AxiosResponse<ToxicText> = await this.api.post('/toxic-texts/browser-extension', toxicData)
+    return response.data
+  }
+
+  async updateToxicText(toxicId: number, toxicData: ToxicTextUpdate): Promise<ToxicText> {
+    const response: AxiosResponse<ToxicText> = await this.api.put(`/toxic-texts/${toxicId}`, toxicData)
+    return response.data
+  }
+
+  async resolveToxicText(toxicId: number, notes?: string): Promise<ToxicText> {
+    const response: AxiosResponse<ToxicText> = await this.api.put(`/toxic-texts/${toxicId}/resolve`, {
+      is_resolved: true,
+      notes
+    })
+    return response.data
+  }
+
+  async deleteToxicText(toxicId: number): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.delete(`/toxic-texts/${toxicId}`)
+    return response.data
+  }
+
+  async getToxicTextStatistics(): Promise<ToxicTextStatistics> {
+    const response: AxiosResponse<ToxicTextStatistics> = await this.api.get('/toxic-texts/statistics/overview')
+    return response.data
+  }
+
+  async getStudentToxicTextSummary(studentId: number): Promise<any> {
+    const response: AxiosResponse<any> = await this.api.get(`/toxic-texts/student/${studentId}/summary`)
+    return response.data
+  }
+
+  async getClassToxicTextSummary(classId: number): Promise<any> {
+    const response: AxiosResponse<any> = await this.api.get(`/toxic-texts/class/${classId}/summary`)
+    return response.data
+  }
+
+  // Approval endpoints
+  async getApprovals(page = 1, size = 10): Promise<ApprovalRequest[]> {
+    const response: AxiosResponse<ApprovalRequest[]> = await this.api.get('/approvals/pending', {
+      params: { skip: (page - 1) * size, limit: size }
+    })
+    return response.data
+  }
+
+  async getApproval(approvalId: number): Promise<ApprovalRequest> {
+    const response: AxiosResponse<ApprovalRequest> = await this.api.get(`/approvals/${approvalId}`)
+    return response.data
+  }
+
+  async updateApproval(approvalId: number, approvalData: ApprovalUpdate): Promise<ApprovalRequest> {
+    const response: AxiosResponse<ApprovalRequest> = await this.api.put(`/approvals/${approvalId}`, approvalData)
+    return response.data
+  }
+
+  async deleteApproval(approvalId: number): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.delete(`/approvals/${approvalId}`)
+    return response.data
+  }
+
+  // Profile picture endpoints
+  async uploadProfilePicture(file: File): Promise<MessageResponse> {
+    const formData = new FormData()
+    formData.append('file', file)
+    
+    const response: AxiosResponse<MessageResponse> = await this.api.post('/profile/profile-picture', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    })
+    return response.data
+  }
+
+  async deleteProfilePicture(): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.delete('/profile/profile-picture')
+    return response.data
+  }
+}
+
+export const apiService = new ApiService()

@@ -24,6 +24,11 @@ class User(Base):
     role_id = Column(Integer, ForeignKey("roles.role_id"), nullable=False)
     created_by = Column(Integer, ForeignKey("users.user_id"), nullable=True)
     is_approved = Column(Boolean, default=False)
+    profile_picture = Column(String(255), nullable=True)  # URL or path to profile picture
+    first_name = Column(String(50), nullable=True)
+    last_name = Column(String(50), nullable=True)
+    phone = Column(String(20), nullable=True)
+    bio = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -63,12 +68,14 @@ class Student(Base):
     grade_level = Column(String(20), nullable=True)
     parent_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
     teacher_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
+    class_id = Column(Integer, ForeignKey("classes.class_id"), nullable=True)  # Added class_id
     additional_info = Column(JSON, nullable=True)
 
     # Relationships
     user = relationship("User", back_populates="student_info", foreign_keys=[student_id])
     parent = relationship("User", foreign_keys=[parent_id], backref="children")
     teacher = relationship("User", foreign_keys=[teacher_id], backref="students")
+    class_obj = relationship("Class", foreign_keys=[class_id], backref="students")
 
 
 class AuditLog(Base):
@@ -84,3 +91,72 @@ class AuditLog(Base):
     # Relationships
     user = relationship("User", foreign_keys=[user_id], back_populates="audit_logs")
     target = relationship("User", foreign_keys=[target_user], backref="audit_targets")
+
+
+class Class(Base):
+    __tablename__ = "classes"
+
+    class_id = Column(Integer, primary_key=True, index=True)
+    class_name = Column(String(100), nullable=False)
+    class_code = Column(String(20), unique=True, nullable=False, index=True)
+    description = Column(Text, nullable=True)
+    subject = Column(String(100), nullable=True)
+    grade_level = Column(String(20), nullable=True)
+    created_by = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    creator = relationship("User", foreign_keys=[created_by], backref="created_classes")
+    class_teachers = relationship("ClassTeacher", back_populates="class_obj", cascade="all, delete-orphan")
+    class_students = relationship("ClassStudent", back_populates="class_obj", cascade="all, delete-orphan")
+    toxic_texts = relationship("ToxicText", back_populates="class_obj", cascade="all, delete-orphan")
+
+
+class ClassTeacher(Base):
+    __tablename__ = "class_teachers"
+
+    class_teacher_id = Column(Integer, primary_key=True, index=True)
+    class_id = Column(Integer, ForeignKey("classes.class_id"), nullable=False)
+    teacher_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    is_primary = Column(Boolean, default=False)  # Primary teacher for the class
+    assigned_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    # Relationships
+    class_obj = relationship("Class", back_populates="class_teachers")
+    teacher = relationship("User", foreign_keys=[teacher_id], backref="assigned_classes")
+
+
+class ClassStudent(Base):
+    __tablename__ = "class_students"
+
+    class_student_id = Column(Integer, primary_key=True, index=True)
+    class_id = Column(Integer, ForeignKey("classes.class_id"), nullable=False)
+    student_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    enrolled_at = Column(DateTime(timezone=True), server_default=func.now())
+    is_active = Column(Boolean, default=True)
+
+    # Relationships
+    class_obj = relationship("Class", back_populates="class_students")
+    student = relationship("User", foreign_keys=[student_id], backref="enrolled_classes")
+
+
+class ToxicText(Base):
+    __tablename__ = "toxic_texts"
+
+    toxic_id = Column(Integer, primary_key=True, index=True)
+    student_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    class_id = Column(Integer, ForeignKey("classes.class_id"), nullable=False)
+    toxic_data = Column(JSON, nullable=False)  # Store the toxic text data as JSON
+    severity_level = Column(String(20), nullable=True)  # low, medium, high, critical
+    detected_at = Column(DateTime(timezone=True), server_default=func.now())
+    is_resolved = Column(Boolean, default=False)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_by = Column(Integer, ForeignKey("users.user_id"), nullable=True)
+    notes = Column(Text, nullable=True)  # Additional notes from teachers/admins
+
+    # Relationships
+    student = relationship("User", foreign_keys=[student_id], backref="toxic_texts")
+    class_obj = relationship("Class", back_populates="toxic_texts")
+    resolver = relationship("User", foreign_keys=[resolved_by], backref="resolved_toxic_texts")

@@ -199,6 +199,33 @@ class UserService:
         
         return db_user, None
     
+    def update_user(self, user_id: int, user_update: UserUpdate) -> Optional[User]:
+        """Update a user directly without approval workflow."""
+        db_user = self.get_user(user_id)
+        if not db_user:
+            return None
+        
+        # Check for conflicts
+        if user_update.email and user_update.email != db_user.email:
+            existing_user = self.get_user_by_email(user_update.email)
+            if existing_user and existing_user.user_id != user_id:
+                raise ValueError("Email already registered")
+        
+        if user_update.username and user_update.username != db_user.username:
+            existing_user = self.get_user_by_username(user_update.username)
+            if existing_user and existing_user.user_id != user_id:
+                raise ValueError("Username already taken")
+        
+        # Update fields
+        update_data = user_update.dict(exclude_unset=True)
+        for field, value in update_data.items():
+            setattr(db_user, field, value)
+        
+        self.db.commit()
+        self.db.refresh(db_user)
+        
+        return db_user
+    
     def delete_user_with_approval(
         self, 
         user_id: int, 
@@ -251,22 +278,31 @@ class UserService:
     
     def get_user_statistics(self) -> Dict[str, Any]:
         """Get user statistics for dashboard."""
-        total_users = self.db.query(User).count()
-        approved_users = self.db.query(User).filter(User.is_approved == True).count()
-        pending_approvals = self.db.query(ApprovalRequest).filter(ApprovalRequest.status == "pending").count()
-        
-        # Count by role
-        role_counts = {}
-        roles = self.db.query(Role).all()
-        for role in roles:
-            count = self.db.query(User).filter(
-                and_(User.role_id == role.role_id, User.is_approved == True)
-            ).count()
-            role_counts[role.role_name] = count
-        
-        return {
-            "total_users": total_users,
-            "approved_users": approved_users,
-            "pending_approvals": pending_approvals,
-            "role_distribution": role_counts
-        }
+        try:
+            total_users = self.db.query(User).count()
+            approved_users = self.db.query(User).filter(User.is_approved == True).count()
+            pending_approvals = self.db.query(ApprovalRequest).filter(ApprovalRequest.status == "pending").count()
+            
+            # Count by role
+            role_counts = {}
+            roles = self.db.query(Role).all()
+            for role in roles:
+                count = self.db.query(User).filter(
+                    and_(User.role_id == role.role_id, User.is_approved == True)
+                ).count()
+                role_counts[role.role_name] = count
+            
+            return {
+                "total_users": total_users,
+                "approved_users": approved_users,
+                "pending_approvals": pending_approvals,
+                "role_distribution": role_counts
+            }
+        except Exception as e:
+            # Return default values if database is not available
+            return {
+                "total_users": 0,
+                "approved_users": 0,
+                "pending_approvals": 0,
+                "role_distribution": {}
+            }

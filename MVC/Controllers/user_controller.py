@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File
 from sqlalchemy.orm import Session
 from typing import Optional, List
 import math
+import os
+import uuid
+from datetime import datetime
 
 from database import get_db
 from MVC.Models.user_models import User
@@ -24,6 +27,11 @@ def convert_user_to_response(user):
         role_id=user.role_id,
         is_approved=user.is_approved,
         created_by=user.created_by,
+        profile_picture=user.profile_picture,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        phone=user.phone,
+        bio=user.bio,
         created_at=user.created_at,
         updated_at=user.updated_at,
         role={"role_id": user.role.role_id, "role_name": user.role.role_name} if user.role else None
