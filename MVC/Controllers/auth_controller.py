@@ -23,7 +23,7 @@ async def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
     
     access_token = auth_service.create_access_token_for_user(user)
     
-    # Convert user to response format
+    # Convert user to response format - include ALL user fields including profile_picture
     user_data = {
         "user_id": user.user_id,
         "email": user.email,
@@ -31,6 +31,11 @@ async def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
         "role_id": user.role_id,
         "is_approved": user.is_approved,
         "created_by": user.created_by,
+        "profile_picture": user.profile_picture,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "phone": user.phone,
+        "bio": user.bio,
         "created_at": user.created_at,
         "updated_at": user.updated_at,
         "role": {"role_id": user.role.role_id, "role_name": user.role.role_name} if user.role else None

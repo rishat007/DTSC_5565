@@ -128,7 +128,8 @@ export function ProfilePage() {
     },
     onError: (error: any) => {
       console.error('Delete profile picture error:', error)
-      toast.error('Failed to delete profile picture')
+      const errorMessage = error?.response?.data?.detail || error?.message || 'Failed to delete profile picture. Please try again.'
+      toast.error(errorMessage)
     }
   })
 
@@ -447,7 +448,7 @@ export function ProfilePage() {
                   <div className="relative">
                     {currentUser?.profile_picture ? (
                       <img 
-                        src={`http://localhost:8000/${currentUser.profile_picture}`}
+                        src={`http://localhost:8001/${currentUser.profile_picture}`}
                         alt="Profile"
                         className="h-24 w-24 rounded-full object-cover border-4 border-white shadow-lg"
                         onError={(e) => {

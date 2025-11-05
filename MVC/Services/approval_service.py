@@ -41,6 +41,14 @@ class ApprovalService:
             details={"action": requested_action, "request_id": approval_request.request_id}
         )
         
+        # Create notification for admins
+        try:
+            from MVC.Services.notification_service import NotificationService
+            notification_service = NotificationService(self.db)
+            notification_service.create_approval_notification(approval_request)
+        except Exception as e:
+            print(f"Warning: Failed to create notification: {e}")
+        
         return approval_request
     
     def approve_request(self, request_id: int, reviewed_by: int) -> bool:
@@ -108,6 +116,14 @@ class ApprovalService:
         )
         print(f"DEBUG: Audit logging successful")
         
+        # Create notification for requester
+        try:
+            from MVC.Services.notification_service import NotificationService
+            notification_service = NotificationService(self.db)
+            notification_service.create_approval_notification(request)
+        except Exception as e:
+            print(f"Warning: Failed to create notification: {e}")
+        
         return True
     
     def reject_request(self, request_id: int, reviewed_by: int) -> bool:
@@ -137,6 +153,14 @@ class ApprovalService:
             target_user=request.user_id,
             details={"request_id": request_id, "action": request.requested_action}
         )
+        
+        # Create notification for requester
+        try:
+            from MVC.Services.notification_service import NotificationService
+            notification_service = NotificationService(self.db)
+            notification_service.create_approval_notification(request)
+        except Exception as e:
+            print(f"Warning: Failed to create notification: {e}")
         
         return True
     

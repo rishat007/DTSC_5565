@@ -267,3 +267,22 @@ export interface SelectOption {
   value: string | number
   label: string
 }
+
+// Notification Types
+export interface Notification {
+  notification_id: number
+  user_id: number
+  title: string
+  message: string
+  type: 'approval' | 'toxic_text' | 'system' | 'user'
+  related_id?: number
+  is_read: boolean
+  created_at: string
+  read_at?: string
+}
+
+export interface NotificationListResponse {
+  notifications: Notification[]
+  unread_count: number
+  total_count: number
+}

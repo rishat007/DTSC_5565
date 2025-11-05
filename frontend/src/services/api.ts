@@ -24,6 +24,8 @@ import {
   ClassStatistics,
   PaginatedResponse,
   MessageResponse,
+  Notification,
+  NotificationListResponse,
 } from '@/types'
 
 class ApiService {
@@ -401,7 +403,32 @@ class ApiService {
   }
 
   async deleteProfilePicture(): Promise<MessageResponse> {
-    const response: AxiosResponse<MessageResponse> = await this.api.delete('/profile/profile-picture')
+    const response: AxiosResponse<MessageResponse> = await this.api.delete('/profile/profile-picture', {
+      timeout: 30000 // Increase timeout to 30 seconds for file operations
+    })
+    return response.data
+  }
+
+  // Notification endpoints
+  async getNotifications(unreadOnly = false, limit = 50): Promise<NotificationListResponse> {
+    const response: AxiosResponse<NotificationListResponse> = await this.api.get('/notifications/', {
+      params: { unread_only: unreadOnly, limit }
+    })
+    return response.data
+  }
+
+  async getUnreadNotificationCount(): Promise<number> {
+    const response: AxiosResponse<{ unread_count: number }> = await this.api.get('/notifications/unread-count')
+    return response.data.unread_count
+  }
+
+  async markNotificationAsRead(notificationId: number): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.put(`/notifications/${notificationId}/read`)
+    return response.data
+  }
+
+  async markAllNotificationsAsRead(): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.put('/notifications/mark-all-read')
     return response.data
   }
 }

@@ -40,18 +40,41 @@ export function AuthProvider({ children }: AuthProviderProps) {
           console.log('Token expired, logging out')
           localStorage.removeItem('token')
           localStorage.removeItem('user')
+          setIsLoading(false)
         } else {
+          // Token is valid, set token and user from storage
           setToken(storedToken)
-          setUser(JSON.parse(storedUser))
+          const parsedUser = JSON.parse(storedUser)
+          setUser(parsedUser)
+          
+          // Refresh user data from database to ensure we have latest profile picture
+          // This ensures profile picture persists after login
+          if (parsedUser?.user_id) {
+            apiService.getUser(parsedUser.user_id)
+              .then((freshUser) => {
+                setUser(freshUser)
+                localStorage.setItem('user', JSON.stringify(freshUser))
+              })
+              .catch((error) => {
+                console.error('Error refreshing user data on mount:', error)
+                // Continue with stored user data if refresh fails
+              })
+              .finally(() => {
+                setIsLoading(false)
+              })
+          } else {
+            setIsLoading(false)
+          }
         }
       } catch (error) {
         console.error('Error parsing stored user data or token:', error)
         localStorage.removeItem('token')
         localStorage.removeItem('user')
+        setIsLoading(false)
       }
+    } else {
+      setIsLoading(false)
     }
-    
-    setIsLoading(false)
   }, [])
 
   useEffect(() => {

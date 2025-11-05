@@ -76,6 +76,14 @@ class ToxicTextService:
             }
         )
         
+        # Create notifications for teachers and parents
+        try:
+            from MVC.Services.notification_service import NotificationService
+            notification_service = NotificationService(self.db)
+            notification_service.create_toxic_text_notification(db_toxic_text)
+        except Exception as e:
+            print(f"Warning: Failed to create notification: {e}")
+        
         return db_toxic_text
     
     def get_toxic_text(self, toxic_id: int) -> Optional[ToxicText]:

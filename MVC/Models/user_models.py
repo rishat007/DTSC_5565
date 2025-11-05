@@ -160,3 +160,20 @@ class ToxicText(Base):
     student = relationship("User", foreign_keys=[student_id], backref="toxic_texts")
     class_obj = relationship("Class", back_populates="toxic_texts")
     resolver = relationship("User", foreign_keys=[resolved_by], backref="resolved_toxic_texts")
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    notification_id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False, index=True)
+    title = Column(String(200), nullable=False)
+    message = Column(Text, nullable=False)
+    type = Column(String(50), nullable=False)  # 'approval', 'toxic_text', 'system', 'user'
+    related_id = Column(Integer, nullable=True)  # ID of related entity (approval_request_id, toxic_id, etc.)
+    is_read = Column(Boolean, default=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+    read_at = Column(DateTime(timezone=True), nullable=True)
+
+    # Relationships
+    user = relationship("User", foreign_keys=[user_id], backref="notifications")

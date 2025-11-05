@@ -88,10 +88,19 @@ async def delete_profile_picture(
             )
         
         # Delete file from filesystem
-        if os.path.exists(db_user.profile_picture):
-            os.remove(db_user.profile_picture)
+        profile_picture_path = db_user.profile_picture
+        try:
+            # Ensure we're using the correct path (handle both relative and absolute paths)
+            if os.path.exists(profile_picture_path):
+                os.remove(profile_picture_path)
+            elif os.path.exists(os.path.join(os.getcwd(), profile_picture_path)):
+                os.remove(os.path.join(os.getcwd(), profile_picture_path))
+            # If file doesn't exist, continue anyway to update the database
+        except OSError as e:
+            # Log the error but continue to update the database
+            print(f"Warning: Could not delete profile picture file: {e}")
         
-        # Update user to remove profile picture
+        # Update user to remove profile picture path from database
         update_data = UserUpdate(profile_picture=None)
         user_service.update_user(current_user.user_id, update_data)
         

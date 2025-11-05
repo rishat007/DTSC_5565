@@ -14,6 +14,7 @@ from MVC.Controllers.role_controller import router as role_router
 from MVC.Controllers.class_controller import router as class_router
 from MVC.Controllers.teacher_class_controller import router as teacher_class_router
 from MVC.Controllers.toxic_text_controller import router as toxic_text_router
+from MVC.Controllers.notification_controller import router as notification_router
 from config import settings
 
 # Create database tables
@@ -47,6 +48,7 @@ app.include_router(role_router)
 app.include_router(class_router)
 app.include_router(teacher_class_router)
 app.include_router(toxic_text_router)
+app.include_router(notification_router)
 
 # Mount static files for uploaded images
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
