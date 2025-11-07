@@ -15,6 +15,8 @@ from MVC.Controllers.class_controller import router as class_router
 from MVC.Controllers.teacher_class_controller import router as teacher_class_router
 from MVC.Controllers.toxic_text_controller import router as toxic_text_router
 from MVC.Controllers.notification_controller import router as notification_router
+from MVC.Controllers.extension_controller import router as extension_router
+from MVC.Controllers.school_controller import router as school_router
 from config import settings
 
 # Create database tables
@@ -36,6 +38,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
 )
 
 # Include all controller routes
@@ -49,6 +52,8 @@ app.include_router(class_router)
 app.include_router(teacher_class_router)
 app.include_router(toxic_text_router)
 app.include_router(notification_router)
+app.include_router(extension_router)
+app.include_router(school_router)
 
 # Mount static files for uploaded images
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")

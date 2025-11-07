@@ -825,12 +825,23 @@ function StudentDetailsModal({ student, onClose }: StudentDetailsModalProps) {
             )}
 
             {/* Additional Info */}
-            {student.additional_info && (
+            {student.additional_info && Object.keys(student.additional_info).length > 0 && (
               <div className="bg-purple-50 p-4 rounded-lg">
                 <h4 className="text-sm font-medium text-gray-900 mb-3">Additional Information</h4>
-                <pre className="text-sm text-gray-700 whitespace-pre-wrap">
-                  {JSON.stringify(student.additional_info, null, 2)}
-                </pre>
+                <div className="space-y-2">
+                  {Object.entries(student.additional_info).map(([key, value]) => (
+                    <div key={key} className="flex items-start">
+                      <span className="font-medium text-gray-700 min-w-[120px] capitalize">
+                        {key.replace(/_/g, ' ')}:
+                      </span>
+                      <span className="text-gray-900 ml-2">
+                        {typeof value === 'object' && value !== null
+                          ? JSON.stringify(value, null, 2)
+                          : String(value)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>

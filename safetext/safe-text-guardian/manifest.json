@@ -1,0 +1,45 @@
+{
+  "name": "SafeText Guardian",
+  "description": "Real-time toxicity detection, highlighting, and lightweight reporting.",
+  "version": "0.1.6",
+  "manifest_version": 3,
+
+  "action": { "default_title": "SafeText Guardian", "default_popup": "popup.html" },
+  "options_page": "options.html",
+  "background": { "service_worker": "service_worker.js", "type": "module" },
+
+  "permissions": ["storage", "activeTab", "scripting", "tabs"],
+  "host_permissions": [
+    "<all_urls>",
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*",
+    "http://127.0.0.1:8001/*",
+    "http://localhost:8001/*"
+  ],
+
+  "icons": { "128": "assets/icon128.png" },
+
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' http://127.0.0.1:8000 http://localhost:8000 http://127.0.0.1:8001 http://localhost:8001 https://tfhub.dev https://storage.googleapis.com https://*.googleapis.com"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["lib/wasm/*"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+
+ "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": [
+        "lib/local_client.js",
+        "content.js"
+      ],
+      "css": ["content.css"],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ]
+}

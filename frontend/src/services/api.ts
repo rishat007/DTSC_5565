@@ -26,6 +26,10 @@ import {
   MessageResponse,
   Notification,
   NotificationListResponse,
+  School,
+  SchoolCreate,
+  SchoolUpdate,
+  SchoolListResponse,
 } from '@/types'
 
 class ApiService {
@@ -77,29 +81,41 @@ class ApiService {
           }
         }
         
-        // Handle different error response formats safely
-        let message = 'An error occurred'
+        // Don't show toast for expected errors that are handled gracefully
+        // 403 = Forbidden (Admin access required) - handled in components
+        // 404 = Not Found - handled in components
+        // 400 = Bad Request (validation errors) - only show if not handled
+        const status = error.response?.status
+        const shouldShowToast = status !== 403 && status !== 404
         
-        if (error.response?.data) {
-          const data = error.response.data
+        if (shouldShowToast) {
+          // Handle different error response formats safely
+          let message = 'An error occurred'
           
-          if (typeof data.detail === 'string') {
-            message = data.detail
-          } else if (Array.isArray(data.detail)) {
-            // Handle validation errors array
-            message = data.detail.map((err: any) => 
-              typeof err === 'object' && 'msg' in err ? err.msg : String(err)
-            ).join(', ')
-          } else if (typeof data.message === 'string') {
-            message = data.message
-          } else if (typeof data.error === 'string') {
-            message = data.error
+          if (error.response?.data) {
+            const data = error.response.data
+            
+            if (typeof data.detail === 'string') {
+              message = data.detail
+            } else if (Array.isArray(data.detail)) {
+              // Handle validation errors array
+              message = data.detail.map((err: any) => 
+                typeof err === 'object' && 'msg' in err ? err.msg : String(err)
+              ).join(', ')
+            } else if (typeof data.message === 'string') {
+              message = data.message
+            } else if (typeof data.error === 'string') {
+              message = data.error
+            }
+          } else if (error.message) {
+            message = error.message
           }
-        } else if (error.message) {
-          message = error.message
+          
+          toast.error(message)
+        } else {
+          // Log expected errors to console instead of showing toast
+          console.warn(`API Error (${status}):`, error.response?.data?.detail || error.message)
         }
-        
-        toast.error(message)
         
         return Promise.reject(error)
       }
@@ -152,6 +168,11 @@ class ApiService {
 
   async getUser(userId: number): Promise<User> {
     const response: AxiosResponse<User> = await this.api.get(`/users/${userId}`)
+    return response.data
+  }
+
+  async getCurrentUserProfile(): Promise<User> {
+    const response: AxiosResponse<User> = await this.api.get('/users/me/profile')
     return response.data
   }
 
@@ -259,6 +280,24 @@ class ApiService {
 
   async getClassStatistics(): Promise<ClassStatistics> {
     const response: AxiosResponse<ClassStatistics> = await this.api.get('/classes/statistics/overview')
+    return response.data
+  }
+
+  // Teacher-specific endpoints
+  async getTeacherClasses(): Promise<Class[]> {
+    const response: AxiosResponse<Class[]> = await this.api.get('/teacher/classes')
+    return response.data
+  }
+
+  async getTeacherStatistics(): Promise<any> {
+    const response: AxiosResponse<any> = await this.api.get('/teacher/statistics')
+    return response.data
+  }
+
+  async getTeacherToxicTexts(limit = 100): Promise<ToxicText[]> {
+    const response: AxiosResponse<ToxicText[]> = await this.api.get('/toxic-texts/teacher', {
+      params: { limit }
+    })
     return response.data
   }
 
@@ -429,6 +468,37 @@ class ApiService {
 
   async markAllNotificationsAsRead(): Promise<MessageResponse> {
     const response: AxiosResponse<MessageResponse> = await this.api.put('/notifications/mark-all-read')
+    return response.data
+  }
+
+  // School endpoints
+  async getSchools(page = 1, size = 10, search = '', is_active: boolean | null = null): Promise<SchoolListResponse> {
+    const params: any = { page, size }
+    
+    if (search) params.search = search
+    if (is_active !== null) params.is_active = is_active
+    
+    const response: AxiosResponse<SchoolListResponse> = await this.api.get('/schools/', { params })
+    return response.data
+  }
+
+  async getSchool(schoolId: number): Promise<School> {
+    const response: AxiosResponse<School> = await this.api.get(`/schools/${schoolId}`)
+    return response.data
+  }
+
+  async createSchool(schoolData: SchoolCreate): Promise<School> {
+    const response: AxiosResponse<School> = await this.api.post('/schools/', schoolData)
+    return response.data
+  }
+
+  async updateSchool(schoolId: number, schoolData: SchoolUpdate): Promise<School> {
+    const response: AxiosResponse<School> = await this.api.put(`/schools/${schoolId}`, schoolData)
+    return response.data
+  }
+
+  async deleteSchool(schoolId: number): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.delete(`/schools/${schoolId}`)
     return response.data
   }
 }

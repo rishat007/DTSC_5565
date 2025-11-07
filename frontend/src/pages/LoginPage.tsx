@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { Navigate, useLocation, Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -41,7 +41,7 @@ export function LoginPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
       </div>
     )
@@ -52,8 +52,8 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8" data-login-page style={{ position: 'relative', zIndex: 1, backgroundColor: '#f9fafb' }}>
+      <div className="max-w-md w-full space-y-8 bg-white p-8 rounded-lg shadow-lg" style={{ position: 'relative', zIndex: 2 }}>
         <div>
           <div className="flex justify-center">
             <ShieldAlert className="h-12 w-12 text-blue-600" />
@@ -126,10 +126,24 @@ export function LoginPage() {
             </button>
           </div>
 
-          <div className="text-center">
-            <p className="text-sm text-gray-600">
-              Demo credentials: admin@example.com / admin123
+          <div className="text-center space-y-1">
+            <p className="text-sm font-semibold text-gray-700">
+              Testing Credentials:
             </p>
+            <div className="text-sm text-gray-600 space-y-1">
+              <p>
+                <span className="font-medium">Super Admin:</span> superadmin@safetext.com / SuperAdmin123!
+              </p>
+              <p>
+                <span className="font-medium">Admin:</span> admin@lhs.edu / Admin123!
+              </p>
+              <p>
+                <span className="font-medium">Teacher:</span> teacher1@school.edu / TeacherPass123
+              </p>
+              <p>
+                <span className="font-medium">Student:</span> student1@school.edu / StudentPass123
+              </p>
+            </div>
           </div>
         </form>
       </div>

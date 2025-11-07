@@ -9,7 +9,8 @@ import {
   GraduationCap, 
   ShieldAlert, 
   CheckCircle, 
-  User 
+  User,
+  Building2
 } from 'lucide-react'
 import { NavItem } from '@/types'
 import { cn } from '@/utils'
@@ -22,11 +23,13 @@ const iconMap = {
   ShieldAlert,
   CheckCircle,
   User,
+  Building2,
 }
 
 // Color configuration for each nav item
 const navItemColors: Record<string, { icon: string; bg: string; hover: string; active: string }> = {
   Dashboard: { icon: 'text-purple-500', bg: 'bg-gradient-to-r from-purple-50 to-blue-50', hover: 'hover:from-purple-100 hover:to-blue-100', active: 'from-purple-100 to-blue-100' },
+  Schools: { icon: 'text-green-600', bg: 'bg-gradient-to-r from-green-50 to-emerald-50', hover: 'hover:from-green-100 hover:to-emerald-100', active: 'from-green-100 to-emerald-100' },
   Users: { icon: 'text-blue-500', bg: 'bg-gradient-to-r from-blue-50 to-cyan-50', hover: 'hover:from-blue-100 hover:to-cyan-100', active: 'from-blue-100 to-cyan-100' },
   Classes: { icon: 'text-green-500', bg: 'bg-gradient-to-r from-green-50 to-emerald-50', hover: 'hover:from-green-100 hover:to-emerald-100', active: 'from-green-100 to-emerald-100' },
   Students: { icon: 'text-orange-500', bg: 'bg-gradient-to-r from-orange-50 to-amber-50', hover: 'hover:from-orange-100 hover:to-amber-100', active: 'from-orange-100 to-amber-100' },
@@ -48,7 +51,7 @@ export function Sidebar({ navigation, sidebarOpen, setSidebarOpen }: SidebarProp
     <>
       {/* Mobile sidebar */}
       <Transition.Root show={sidebarOpen} as={Fragment}>
-        <Dialog as="div" className="relative z-50 lg:hidden" onClose={setSidebarOpen}>
+        <Dialog as="div" className="relative z-50 lg:hidden" onClose={() => setSidebarOpen(false)}>
           <Transition.Child
             as={Fragment}
             enter="transition-opacity ease-linear duration-300"
@@ -58,7 +61,7 @@ export function Sidebar({ navigation, sidebarOpen, setSidebarOpen }: SidebarProp
             leaveFrom="opacity-100"
             leaveTo="opacity-0"
           >
-            <div className="fixed inset-0 bg-gray-900/80" />
+            <div className="fixed inset-0 bg-gray-900/80" onClick={() => setSidebarOpen(false)} />
           </Transition.Child>
 
           <div className="fixed inset-0 flex">
@@ -134,7 +137,8 @@ export function Sidebar({ navigation, sidebarOpen, setSidebarOpen }: SidebarProp
                                                    colors.icon.includes('red') ? 'group-hover:text-red-500' :
                                                    colors.icon.includes('indigo') ? 'group-hover:text-indigo-500' :
                                                    colors.icon.includes('teal') ? 'group-hover:text-teal-500' :
-                                                   colors.icon.includes('pink') ? 'group-hover:text-teal-500' : 'group-hover:text-gray-500')
+                                                   colors.icon.includes('pink') ? 'group-hover:text-teal-500' :
+                                                   colors.icon.includes('green-600') ? 'group-hover:text-green-600' : 'group-hover:text-gray-500')
                                     )}
                                     aria-hidden="true"
                                   />
@@ -197,7 +201,8 @@ export function Sidebar({ navigation, sidebarOpen, setSidebarOpen }: SidebarProp
                                            colors.icon.includes('red') ? 'group-hover:text-red-500' :
                                            colors.icon.includes('indigo') ? 'group-hover:text-indigo-500' :
                                            colors.icon.includes('teal') ? 'group-hover:text-teal-500' :
-                                           colors.icon.includes('pink') ? 'group-hover:text-teal-500' : 'group-hover:text-gray-500')
+                                           colors.icon.includes('pink') ? 'group-hover:text-teal-500' :
+                                           colors.icon.includes('green-600') ? 'group-hover:text-green-600' : 'group-hover:text-gray-500')
                             )}
                             aria-hidden="true"
                           />

@@ -99,10 +99,30 @@ class ToxicTextService:
         severity_level: Optional[str] = None,
         is_resolved: Optional[bool] = None,
         start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None
+        end_date: Optional[datetime] = None,
+        current_user: Optional[User] = None
     ) -> Tuple[List[ToxicText], int]:
-        """Get toxic texts with filtering and pagination."""
+        """Get toxic texts with filtering and pagination.
+        
+        Role-based filtering:
+        - Super Admin: Can see all toxic texts
+        - School Admin (Admin): Can only see toxic texts from classes in their school
+        - Other roles: No special filtering
+        """
         query = self.db.query(ToxicText)
+        
+        # Role-based access control
+        if current_user and current_user.role:
+            user_role = current_user.role.role_name
+            
+            # School Admin (Admin) can only see toxic texts from classes in their school
+            if user_role == "Admin":
+                if current_user.school_id:
+                    # Filter by classes in the admin's school
+                    query = query.join(Class).filter(Class.school_id == current_user.school_id)
+                else:
+                    # If admin has no school_id, return empty (shouldn't happen, but safety check)
+                    query = query.filter(ToxicText.toxic_id == -1)  # Return no results
         
         # Apply filters
         if student_id:
@@ -241,12 +261,30 @@ class ToxicTextService:
             ToxicText.class_id.in_(class_ids)
         ).order_by(ToxicText.detected_at.desc()).limit(limit).all()
     
-    def get_toxic_text_statistics(self, class_id: Optional[int] = None, days: int = 30) -> Dict[str, Any]:
-        """Get toxic text statistics."""
+    def get_toxic_text_statistics(self, class_id: Optional[int] = None, days: int = 30, current_user: Optional[User] = None) -> Dict[str, Any]:
+        """Get toxic text statistics.
+        
+        Role-based filtering:
+        - Super Admin: Can see all toxic texts
+        - School Admin (Admin): Can only see toxic texts from classes in their school
+        """
         try:
             cutoff_date = datetime.utcnow() - timedelta(days=days)
             
             query = self.db.query(ToxicText).filter(ToxicText.detected_at >= cutoff_date)
+            
+            # Role-based access control
+            if current_user and current_user.role:
+                user_role = current_user.role.role_name
+                
+                # School Admin (Admin) can only see toxic texts from classes in their school
+                if user_role == "Admin":
+                    if current_user.school_id:
+                        # Filter by classes in the admin's school
+                        query = query.join(Class).filter(Class.school_id == current_user.school_id)
+                    else:
+                        # If admin has no school_id, return empty (shouldn't happen, but safety check)
+                        query = query.filter(ToxicText.toxic_id == -1)
             
             if class_id:
                 query = query.filter(ToxicText.class_id == class_id)

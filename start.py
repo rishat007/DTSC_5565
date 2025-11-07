@@ -56,9 +56,12 @@ def main():
         sys.exit(1)
     
     print("\nStarting server...")
-    print("Server will be available at: http://localhost:8001")
-    print("API Documentation: http://localhost:8001/docs")
+    print("Server will be available at: http://localhost:8000")
+    print("API Documentation: http://localhost:8000/docs")
     print("Press Ctrl+C to stop the server")
+    print("-" * 40)
+    print("NOTE: You also need to run the ML model server separately:")
+    print("  cd safetext && python server.py")
     print("-" * 40)
     
     # Start the server
@@ -69,7 +72,7 @@ def main():
         uvicorn.run(
             "main:app",
             host="0.0.0.0",
-            port=8001,
+            port=8000,
             reload=settings.debug,
             log_level="info" if not settings.debug else "debug"
         )

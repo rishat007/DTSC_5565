@@ -151,40 +151,60 @@ async def get_students(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_approved_user)
 ):
-    """Get list of students."""
-    student_service = StudentService(db)
-    students = student_service.get_students(skip=skip, limit=limit)
+    """Get list of students.
     
-    # Convert students to response format
-    student_responses = []
-    for student in students:
-        response_data = {
-            "student_id": student.student_id,
-            "grade_level": student.grade_level,
-            "parent_id": student.parent_id,
-            "teacher_id": student.teacher_id,
-            "class_id": student.class_id,
-            "additional_info": student.additional_info,
-            "user": {
-                "user_id": student.user.user_id,
-                "username": student.user.username,
-                "email": student.user.email,
-                "is_approved": student.user.is_approved
-            } if student.user else None,
-            "class_info": None
-        }
+    Role-based access:
+    - Super Admin: Can see all students
+    - School Admin (Admin): Can only see students in their school
+    """
+    try:
+        student_service = StudentService(db)
+        students = student_service.get_students(skip=skip, limit=limit, current_user=current_user)
         
-        # Add class info if class_id exists
-        if student.class_id and hasattr(student, 'class_obj') and student.class_obj:
-            response_data["class_info"] = {
-                "class_id": student.class_obj.class_id,
-                "class_name": student.class_obj.class_name,
-                "class_code": student.class_obj.class_code
-            }
+        # Convert students to response format
+        student_responses = []
+        for student in students:
+            try:
+                response_data = {
+                    "student_id": int(student.student_id) if student.student_id else None,  # Ensure integer type
+                    "grade_level": student.grade_level,
+                    "parent_id": int(student.parent_id) if student.parent_id else None,  # Ensure integer type
+                    "teacher_id": int(student.teacher_id) if student.teacher_id else None,  # Ensure integer type
+                    "class_id": int(student.class_id) if student.class_id else None,  # Ensure integer type
+                    "additional_info": student.additional_info,
+                    "user": {
+                        "user_id": student.user.user_id,
+                        "username": student.user.username,
+                        "email": student.user.email,
+                        "is_approved": student.user.is_approved
+                    } if student.user else None,
+                    "class_info": None
+                }
+                
+                # Add class info if class_id exists
+                if student.class_id and hasattr(student, 'class_obj') and student.class_obj:
+                    response_data["class_info"] = {
+                        "class_id": int(student.class_obj.class_id),  # Ensure integer type
+                        "class_name": student.class_obj.class_name,
+                        "class_code": student.class_obj.class_code
+                    }
+                
+                student_responses.append(StudentResponse(**response_data))
+            except Exception as e:
+                import logging
+                logging.error(f"Error converting student {student.student_id} to response: {str(e)}")
+                continue  # Skip this student if conversion fails
         
-        student_responses.append(StudentResponse(**response_data))
-    
-    return student_responses
+        return student_responses
+    except Exception as e:
+        import logging
+        import traceback
+        logging.error(f"Error fetching students: {str(e)}")
+        logging.error(traceback.format_exc())
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error loading students: {str(e)}"
+        )
 
 
 @router.get("/teacher/{teacher_id}", response_model=List[StudentResponse])
@@ -201,11 +221,11 @@ async def get_students_by_teacher(
     student_responses = []
     for student in students:
         response_data = {
-            "student_id": student.student_id,
+            "student_id": int(student.student_id) if student.student_id else None,  # Ensure integer type
             "grade_level": student.grade_level,
-            "parent_id": student.parent_id,
-            "teacher_id": student.teacher_id,
-            "class_id": student.class_id,
+            "parent_id": int(student.parent_id) if student.parent_id else None,  # Ensure integer type
+            "teacher_id": int(student.teacher_id) if student.teacher_id else None,  # Ensure integer type
+            "class_id": int(student.class_id) if student.class_id else None,  # Ensure integer type
             "additional_info": student.additional_info,
             "user": {
                 "user_id": student.user.user_id,
@@ -218,8 +238,8 @@ async def get_students_by_teacher(
         
         # Add class info if class_id exists
         if student.class_id and hasattr(student, 'class_obj') and student.class_obj:
-            response_data["class_info"] = {
-                "class_id": student.class_obj.class_id,
+            response_data[            "class_info"] = {
+                "class_id": int(student.class_obj.class_id),  # Ensure integer type
                 "class_name": student.class_obj.class_name,
                 "class_code": student.class_obj.class_code
             }
@@ -243,11 +263,11 @@ async def get_students_by_parent(
     student_responses = []
     for student in students:
         response_data = {
-            "student_id": student.student_id,
+            "student_id": int(student.student_id) if student.student_id else None,  # Ensure integer type
             "grade_level": student.grade_level,
-            "parent_id": student.parent_id,
-            "teacher_id": student.teacher_id,
-            "class_id": student.class_id,
+            "parent_id": int(student.parent_id) if student.parent_id else None,  # Ensure integer type
+            "teacher_id": int(student.teacher_id) if student.teacher_id else None,  # Ensure integer type
+            "class_id": int(student.class_id) if student.class_id else None,  # Ensure integer type
             "additional_info": student.additional_info,
             "user": {
                 "user_id": student.user.user_id,
@@ -260,8 +280,8 @@ async def get_students_by_parent(
         
         # Add class info if class_id exists
         if student.class_id and hasattr(student, 'class_obj') and student.class_obj:
-            response_data["class_info"] = {
-                "class_id": student.class_obj.class_id,
+            response_data[            "class_info"] = {
+                "class_id": int(student.class_obj.class_id),  # Ensure integer type
                 "class_name": student.class_obj.class_name,
                 "class_code": student.class_obj.class_code
             }
@@ -285,11 +305,11 @@ async def get_students_by_class(
     student_responses = []
     for student in students:
         response_data = {
-            "student_id": student.student_id,
+            "student_id": int(student.student_id) if student.student_id else None,  # Ensure integer type
             "grade_level": student.grade_level,
-            "parent_id": student.parent_id,
-            "teacher_id": student.teacher_id,
-            "class_id": student.class_id,
+            "parent_id": int(student.parent_id) if student.parent_id else None,  # Ensure integer type
+            "teacher_id": int(student.teacher_id) if student.teacher_id else None,  # Ensure integer type
+            "class_id": int(student.class_id) if student.class_id else None,  # Ensure integer type
             "additional_info": student.additional_info,
             "user": {
                 "user_id": student.user.user_id,
@@ -302,8 +322,8 @@ async def get_students_by_class(
         
         # Add class info if class_id exists
         if student.class_id and hasattr(student, 'class_obj') and student.class_obj:
-            response_data["class_info"] = {
-                "class_id": student.class_obj.class_id,
+            response_data[            "class_info"] = {
+                "class_id": int(student.class_obj.class_id),  # Ensure integer type
                 "class_name": student.class_obj.class_name,
                 "class_code": student.class_obj.class_code
             }
@@ -348,10 +368,10 @@ async def get_student(
     
     # Add class info if class_id exists
     if student.class_id and hasattr(student, 'class_obj') and student.class_obj:
-        response_data["class_info"] = {
-            "class_id": student.class_obj.class_id,
-            "class_name": student.class_obj.class_name,
-            "class_code": student.class_obj.class_code
-        }
+        response_data[            "class_info"] = {
+                "class_id": int(student.class_obj.class_id),  # Ensure integer type
+                "class_name": student.class_obj.class_name,
+                "class_code": student.class_obj.class_code
+            }
     
     return StudentResponse(**response_data)

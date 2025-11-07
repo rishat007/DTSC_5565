@@ -86,7 +86,12 @@ async def get_classes(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_admin_user)
 ):
-    """Get list of classes with pagination and filtering. Admin only."""
+    """Get list of classes with pagination and filtering. Admin only.
+    
+    Role-based access:
+    - Super Admin: Can see all classes
+    - School Admin (Admin): Can only see classes in their school
+    """
     skip = (page - 1) * size
     class_service = ClassService(db)
     classes, total = class_service.get_classes(
@@ -95,7 +100,8 @@ async def get_classes(
         search=search,
         subject=subject,
         grade_level=grade_level,
-        is_active=is_active
+        is_active=is_active,
+        current_user=current_user  # Pass current user for role-based filtering
     )
     
     pages = math.ceil(total / size) if total > 0 else 1
@@ -341,7 +347,12 @@ async def get_class_statistics(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_admin_user)
 ):
-    """Get class statistics for dashboard. Admin only."""
+    """Get class statistics for dashboard. Admin only.
+    
+    Role-based access:
+    - Super Admin: Can see all class statistics
+    - School Admin (Admin): Can only see statistics for classes in their school
+    """
     class_service = ClassService(db)
-    stats = class_service.get_class_statistics()
+    stats = class_service.get_class_statistics(current_user=current_user)
     return stats

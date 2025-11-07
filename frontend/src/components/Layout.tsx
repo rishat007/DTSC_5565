@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { Sidebar } from '@/components/Sidebar'
@@ -11,6 +11,27 @@ export function Layout() {
   const location = useLocation()
   const navigate = useNavigate()
 
+  // Debug: log the location pathname
+  useEffect(() => {
+    console.log('Layout - location.pathname:', location.pathname)
+  }, [location.pathname])
+
+  // Ensure sidebar is closed on desktop and when navigating
+  useEffect(() => {
+    // Close sidebar on route change
+    setSidebarOpen(false)
+    
+    // Close sidebar on window resize if it's desktop size
+    const handleResize = () => {
+      if (window.innerWidth >= 1024) { // lg breakpoint
+        setSidebarOpen(false)
+      }
+    }
+    
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [location.pathname])
+
   // Define navigation based on user role
   const getNavigationForRole = (): NavItem[] => {
     const baseNavigation: NavItem[] = [
@@ -22,7 +43,21 @@ export function Layout() {
     }
 
     switch (user.role.role_name) {
+      case 'Super Admin':
+        // Super Admin: Full access to all schools, users, classes, students
+        return [
+          { name: 'Dashboard', href: '/dashboard', icon: 'LayoutDashboard' },
+          { name: 'Schools', href: '/schools', icon: 'Building2' },
+          { name: 'Users', href: '/users', icon: 'Users' },
+          { name: 'Classes', href: '/classes', icon: 'BookOpen' },
+          { name: 'Students', href: '/students', icon: 'GraduationCap' },
+          { name: 'Toxic Texts', href: '/toxic-texts', icon: 'ShieldAlert' },
+          { name: 'Approvals', href: '/approvals', icon: 'CheckCircle' },
+          ...baseNavigation
+        ]
+      
       case 'Admin':
+        // School Admin: Access to their school's users, classes, students
         return [
           { name: 'Dashboard', href: '/dashboard', icon: 'LayoutDashboard' },
           { name: 'Users', href: '/users', icon: 'Users' },
@@ -75,13 +110,13 @@ export function Layout() {
         case 'Student':
           navigate('/profile', { replace: true })
           break
-        // Admin stays on /dashboard
+        // Admin and Super Admin stay on /dashboard
       }
     }
   }, [user, location.pathname, navigate])
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50" style={{ backgroundColor: '#f9fafb', position: 'relative', zIndex: 0 }}>
       {/* Sidebar */}
       <Sidebar
         navigation={navigation}
@@ -90,15 +125,16 @@ export function Layout() {
       />
 
       {/* Main content */}
-      <div className="lg:pl-64">
+      <div className="lg:pl-64" style={{ position: 'relative', zIndex: 1, width: '100%', overflow: 'visible', overflowX: 'visible' }}>
         {/* Header */}
-        <Header
-          setSidebarOpen={setSidebarOpen}
-          currentPath={location.pathname}
-        />
+        <div style={{ position: 'relative', width: '100%', overflow: 'visible' }}>
+          <Header
+            setSidebarOpen={setSidebarOpen}
+          />
+        </div>
 
         {/* Page content */}
-        <main className="py-6">
+        <main className="py-6" style={{ position: 'relative', zIndex: 1 }}>
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <Outlet />
           </div>

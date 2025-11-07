@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { apiService } from '../services/api';
 import { 
@@ -11,6 +12,7 @@ import {
 
 const TeacherDashboardPage: React.FC = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [classes, setClasses] = useState<Class[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [toxicTexts, setToxicTexts] = useState<ToxicText[]>([]);
@@ -19,50 +21,106 @@ const TeacherDashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Redirect Super Admin and Admin to their own dashboard
+  useEffect(() => {
+    if (user?.role?.role_name) {
+      const role = user.role.role_name;
+      if (role === 'Super Admin' || role === 'Admin') {
+        navigate('/dashboard', { replace: true });
+        return;
+      }
+      if (role !== 'Teacher') {
+        navigate('/dashboard', { replace: true });
+        return;
+      }
+    }
+  }, [user, navigate]);
+
   useEffect(() => {
     const fetchTeacherData = async () => {
       try {
         setLoading(true);
+        setError(null);
         
-        // Fetch teacher's classes
-        const classesData = await apiService.getClasses();
-        const teacherClasses = classesData.classes.filter((cls: Class) => 
-          cls.teachers?.some(teacher => teacher.user_id === user?.user_id)
-        );
-        setClasses(teacherClasses);
-
-        // Fetch students from teacher's classes
-        const studentsData = await apiService.getStudents();
-        const teacherStudents = studentsData.filter((student: Student) =>
-          teacherClasses.some(cls => cls.class_id === student.class_id)
-        );
-        setStudents(teacherStudents);
-
-        // Fetch toxic texts for teacher's classes
-        const toxicTextsData = await apiService.getToxicTexts();
-        const teacherToxicTexts = toxicTextsData.toxic_texts.filter((tt: ToxicText) =>
-          teacherClasses.some(cls => cls.class_id === tt.class_id)
-        );
-        setToxicTexts(teacherToxicTexts);
-
-        // Fetch statistics
+        // Fetch teacher's classes using teacher-specific endpoint
         try {
-          const statsData = await apiService.getToxicTextStatistics();
-          setToxicTextStats(statsData);
-        } catch (statsError) {
-          console.warn('Could not fetch toxic text statistics:', statsError);
+          const teacherClasses = await apiService.getTeacherClasses();
+          setClasses(teacherClasses || []);
+
+          // Fetch students from teacher's classes
+          if (teacherClasses && teacherClasses.length > 0) {
+            try {
+              const allStudents: Student[] = [];
+              for (const cls of teacherClasses) {
+                try {
+                  // Ensure class_id is a number
+                  const classId = typeof cls.class_id === 'string' ? parseInt(cls.class_id, 10) : cls.class_id;
+                  if (isNaN(classId)) {
+                    console.warn(`Invalid class_id for class ${cls.class_name}:`, cls.class_id);
+                    continue;
+                  }
+                  const classStudents = await apiService.getStudentsByClass(classId);
+                  if (Array.isArray(classStudents)) {
+                    allStudents.push(...classStudents);
+                  }
+                } catch (err: any) {
+                  // Silently handle errors - don't show toast (already handled by interceptor)
+                  console.warn(`Error fetching students for class ${cls.class_id}:`, err?.response?.data?.detail || err.message);
+                }
+              }
+              // Remove duplicates by student_id
+              const uniqueStudents = Array.from(
+                new Map(allStudents.map(s => [s.student_id, s])).values()
+              );
+              setStudents(uniqueStudents);
+            } catch (err) {
+              console.warn('Error fetching students:', err);
+              setStudents([]);
+            }
+          } else {
+            setStudents([]);
+          }
+
+          // Fetch toxic texts for teacher's classes using teacher-specific endpoint
+          try {
+            const teacherToxicTexts = await apiService.getTeacherToxicTexts(100);
+            setToxicTexts(Array.isArray(teacherToxicTexts) ? teacherToxicTexts : []);
+          } catch (err) {
+            console.warn('Error fetching teacher toxic texts:', err);
+            setToxicTexts([]);
+          }
+
+          // Fetch teacher statistics (optional, don't fail if it errors)
+          try {
+            const teacherStats = await apiService.getTeacherStatistics();
+            if (teacherStats) {
+              // Teacher stats might have different structure, handle it
+              setClassStats(teacherStats as any);
+            }
+          } catch (statsError) {
+            console.warn('Could not fetch teacher statistics:', statsError);
+            // Don't set error, this is optional
+          }
+
+        } catch (err: any) {
+          console.error('Error fetching teacher classes:', err);
+          // If teacher classes fail, try to continue with empty data
+          setClasses([]);
+          setStudents([]);
+          setToxicTexts([]);
+          
+          // Only set error if it's a critical failure
+          if (err?.response?.status === 403 || err?.response?.status === 401) {
+            setError('Access denied. Please ensure you are logged in as a teacher.');
+          } else {
+            setError('Failed to load dashboard data. Some features may not be available.');
+          }
         }
 
-        try {
-          const classStatsData = await apiService.getClassStatistics();
-          setClassStats(classStatsData);
-        } catch (statsError) {
-          console.warn('Could not fetch class statistics:', statsError);
-        }
-
-      } catch (err) {
+      } catch (err: any) {
         console.error('Error fetching teacher data:', err);
-        setError('Failed to load dashboard data');
+        const errorMessage = err?.response?.data?.detail || err?.message || 'Failed to load dashboard data';
+        setError(errorMessage);
       } finally {
         setLoading(false);
       }
@@ -250,15 +308,15 @@ const TeacherDashboardPage: React.FC = () => {
               {toxicTexts.length > 0 ? (
                 <div className="space-y-4">
                   {toxicTexts.slice(0, 5).map((toxicText) => (
-                    <div key={toxicText.toxic_text_id} className="border border-gray-200 rounded-lg p-4">
+                    <div key={toxicText.toxic_id || toxicText.toxic_text_id || Math.random()} className="border border-gray-200 rounded-lg p-4">
                       <div className="flex items-start justify-between">
                         <div className="flex-1">
                           <div className="flex items-center mb-2">
                             <span className="text-lg mr-2">
-                              {getSeverityIcon(toxicText.severity_level)}
+                              {getSeverityIcon(toxicText.severity_level || 'low')}
                             </span>
-                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${getSeverityColor(toxicText.severity_level)}`}>
-                              {toxicText.severity_level.toUpperCase()}
+                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${getSeverityColor(toxicText.severity_level || 'low')}`}>
+                              {(toxicText.severity_level || 'low').toUpperCase()}
                             </span>
                             {toxicText.is_resolved && (
                               <span className="ml-2 px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
@@ -267,10 +325,10 @@ const TeacherDashboardPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-sm text-gray-900 mb-1">
-                            Student: {toxicText.student?.username || 'Unknown'}
+                            Student: {toxicText.student?.username || toxicText.student_info?.username || 'Unknown'}
                           </p>
                           <p className="text-sm text-gray-500">
-                            Class: {toxicText.class_info?.class_name || 'Unknown'}
+                            Class: {toxicText.class_obj?.class_name || toxicText.class_info?.class_name || toxicText.class_id || 'Unknown'}
                           </p>
                           <p className="text-xs text-gray-400 mt-1">
                             Detected: {new Date(toxicText.detected_at).toLocaleDateString()}

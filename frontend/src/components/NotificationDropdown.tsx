@@ -90,7 +90,7 @@ export function NotificationDropdown() {
 
   return (
     <Menu as="div" className="relative">
-      <Menu.Button className="-m-2.5 p-2.5 text-gray-400 hover:text-yellow-500 transition-all duration-200 hover:scale-110 relative">
+      <Menu.Button className="-m-2.5 p-2.5 text-gray-400 hover:text-yellow-500 transition-all duration-200 hover:scale-110 relative flex items-center justify-center">
         <span className="sr-only">View notifications</span>
         <BellIcon className="h-6 w-6" aria-hidden="true" />
         {showBadge && unreadCount && unreadCount > 0 && (

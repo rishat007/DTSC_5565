@@ -1,0 +1,59 @@
+/* ==============================
+   SafeText Guardian — content.css
+   ============================== */
+
+/* Highlighted toxic sentence */
+.stg-highlight {
+  background: linear-gradient(transparent 70%, rgba(255, 0, 0, 0.25) 0);
+  position: relative;
+  transition: box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+.stg-highlight:hover {
+  box-shadow: 0 0 0 3px rgba(255, 0, 0, 0.3);
+}
+
+/* Tooltip that shows category + score */
+.stg-tooltip {
+  position: absolute;
+  z-index: 2147483647;
+  background: #111;
+  color: #fff;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  transform: translateY(-120%);
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  opacity: 0.95;
+  pointer-events: none;
+}
+
+/* Page badge (top right corner) */
+#stg-index-badge {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  z-index: 2147483646;
+  background: #111;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.9;
+  font-family: system-ui, sans-serif;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+/* Smooth fade-in for highlights */
+.stg-highlight {
+  animation: stgFadeIn 0.3s ease;
+}
+
+@keyframes stgFadeIn {
+  from { background-color: transparent; }
+  to   { background-color: rgba(255, 0, 0, 0.15); }
+}

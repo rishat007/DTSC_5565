@@ -19,34 +19,48 @@ async def get_teacher_classes(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_teacher_user)
 ):
-    """Get all classes assigned to the current teacher."""
-    class_service = ClassService(db)
-    classes = class_service.get_teacher_classes(current_user.user_id)
-    
-    result = []
-    for class_obj in classes:
-        # Count students in this class
-        student_count = len(class_service.get_class_students(class_obj.class_id))
+    """Get all classes assigned to the current teacher.
+    Returns empty list on error to prevent frontend crashes.
+    """
+    try:
+        class_service = ClassService(db)
+        classes = class_service.get_teacher_classes(current_user.user_id)
         
-        # Check if teacher is primary
-        is_primary = False
-        for class_teacher in class_obj.class_teachers:
-            if class_teacher.teacher_id == current_user.user_id:
-                is_primary = class_teacher.is_primary
-                break
+        result = []
+        for class_obj in classes:
+            try:
+                # Count students in this class
+                student_count = len(class_service.get_class_students(class_obj.class_id))
+                
+                # Check if teacher is primary
+                is_primary = False
+                for class_teacher in class_obj.class_teachers:
+                    if class_teacher.teacher_id == current_user.user_id:
+                        is_primary = class_teacher.is_primary
+                        break
+                
+                result.append(TeacherClassResponse(
+                    class_id=int(class_obj.class_id),  # Ensure integer type
+                    class_name=class_obj.class_name,
+                    class_code=class_obj.class_code,
+                    subject=class_obj.subject,
+                    grade_level=class_obj.grade_level,
+                    is_primary=is_primary,
+                    student_count=int(student_count),  # Ensure integer type
+                    created_at=class_obj.created_at
+                ))
+            except Exception as e:
+                import logging
+                logging.error(f"Error processing class {class_obj.class_id}: {str(e)}")
+                continue
         
-        result.append(TeacherClassResponse(
-            class_id=class_obj.class_id,
-            class_name=class_obj.class_name,
-            class_code=class_obj.class_code,
-            subject=class_obj.subject,
-            grade_level=class_obj.grade_level,
-            is_primary=is_primary,
-            student_count=student_count,
-            created_at=class_obj.created_at
-        ))
-    
-    return result
+        return result
+    except Exception as e:
+        import logging
+        import traceback
+        logging.error(f"Error fetching teacher classes: {str(e)}")
+        logging.error(traceback.format_exc())
+        return []
 
 
 @router.get("/classes/{class_id}/students", response_model=List[TeacherClassStudentResponse])
@@ -180,32 +194,54 @@ async def get_teacher_statistics(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_teacher_user)
 ):
-    """Get statistics for the current teacher."""
-    class_service = ClassService(db)
-    
-    # Get teacher's classes
-    classes = class_service.get_teacher_classes(current_user.user_id)
-    
-    # Get all students across all classes
-    all_students = class_service.get_teacher_students(current_user.user_id)
-    
-    # Count by class
-    class_stats = {}
-    for class_obj in classes:
-        students = class_service.get_class_students(class_obj.class_id)
-        class_stats[class_obj.class_name] = {
-            "class_id": class_obj.class_id,
-            "class_code": class_obj.class_code,
-            "subject": class_obj.subject,
-            "student_count": len(students)
+    """Get statistics for the current teacher.
+    Returns empty stats on error to prevent frontend crashes.
+    """
+    try:
+        class_service = ClassService(db)
+        
+        # Get teacher's classes
+        classes = class_service.get_teacher_classes(current_user.user_id)
+        
+        # Get all students across all classes
+        all_students = class_service.get_teacher_students(current_user.user_id)
+        
+        # Count by class
+        class_stats = {}
+        for class_obj in classes:
+            try:
+                students = class_service.get_class_students(class_obj.class_id)
+                class_stats[class_obj.class_name] = {
+                    "class_id": class_obj.class_id,
+                    "class_code": class_obj.class_code,
+                    "subject": class_obj.subject,
+                    "student_count": len(students)
+                }
+            except Exception as e:
+                import logging
+                logging.error(f"Error getting students for class {class_obj.class_id}: {str(e)}")
+                continue
+        
+        # Count unique students (students can be in multiple classes)
+        try:
+            unique_students = len(set(student.get("student_id", student.get("student_id")) for student in all_students if isinstance(student, dict)))
+        except Exception:
+            unique_students = len(all_students) if isinstance(all_students, list) else 0
+        
+        return {
+            "total_classes": len(classes),
+            "total_students": len(all_students) if isinstance(all_students, list) else 0,
+            "unique_students": unique_students,
+            "class_breakdown": class_stats
         }
-    
-    # Count unique students (students can be in multiple classes)
-    unique_students = len(set(student["student_id"] for student in all_students))
-    
-    return {
-        "total_classes": len(classes),
-        "total_students": len(all_students),
-        "unique_students": unique_students,
-        "class_breakdown": class_stats
-    }
+    except Exception as e:
+        import logging
+        import traceback
+        logging.error(f"Error fetching teacher statistics: {str(e)}")
+        logging.error(traceback.format_exc())
+        return {
+            "total_classes": 0,
+            "total_students": 0,
+            "unique_students": 0,
+            "class_breakdown": {}
+        }

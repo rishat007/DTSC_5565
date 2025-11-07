@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey, JSON
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey, JSON, UniqueConstraint
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from database import Base
@@ -14,14 +14,35 @@ class Role(Base):
     users = relationship("User", back_populates="role")
 
 
+class School(Base):
+    __tablename__ = "schools"
+
+    school_id = Column(Integer, primary_key=True, index=True)
+    school_name = Column(String(100), nullable=False)
+    school_code = Column(String(20), unique=True, nullable=False, index=True)
+    address = Column(Text, nullable=True)
+    phone = Column(String(20), nullable=True)
+    email = Column(String(100), nullable=True)
+    is_active = Column(Boolean, default=True)
+    created_by = Column(Integer, ForeignKey("users.user_id"), nullable=False)  # Super Admin who created it
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    creator = relationship("User", foreign_keys=[created_by], backref="created_schools")
+    users = relationship("User", foreign_keys="User.school_id", back_populates="school")
+    classes = relationship("Class", back_populates="school")
+
+
 class User(Base):
     __tablename__ = "users"
 
     user_id = Column(Integer, primary_key=True, index=True)
-    username = Column(String(50), unique=True, nullable=False, index=True)
-    email = Column(String(100), unique=True, nullable=False, index=True)
+    username = Column(String(50), nullable=False, index=True)  # Removed unique - now unique per school
+    email = Column(String(100), nullable=False, index=True)  # Removed unique - now unique per school
     password_hash = Column(Text, nullable=False)
     role_id = Column(Integer, ForeignKey("roles.role_id"), nullable=False)
+    school_id = Column(Integer, ForeignKey("schools.school_id"), nullable=True)  # NULL for Super Admin
     created_by = Column(Integer, ForeignKey("users.user_id"), nullable=True)
     is_approved = Column(Boolean, default=False)
     profile_picture = Column(String(255), nullable=True)  # URL or path to profile picture
@@ -34,12 +55,19 @@ class User(Base):
 
     # Relationships
     role = relationship("Role", back_populates="users")
+    school = relationship("School", foreign_keys=[school_id], back_populates="users")
     creator = relationship("User", remote_side=[user_id], backref="created_users")
     approval_requests = relationship("ApprovalRequest", foreign_keys="ApprovalRequest.user_id", back_populates="user")
     requested_approvals = relationship("ApprovalRequest", foreign_keys="ApprovalRequest.requested_by", back_populates="requester")
     reviewed_approvals = relationship("ApprovalRequest", foreign_keys="ApprovalRequest.reviewed_by", back_populates="reviewer")
     student_info = relationship("Student", back_populates="user", uselist=False, foreign_keys="Student.student_id")
     audit_logs = relationship("AuditLog", back_populates="user", foreign_keys="AuditLog.user_id")
+    
+    # Unique constraint for username and email per school (NULL school_id for Super Admin)
+    __table_args__ = (
+        UniqueConstraint('username', 'school_id', name='uq_user_username_school'),
+        UniqueConstraint('email', 'school_id', name='uq_user_email_school'),
+    )
 
 
 class ApprovalRequest(Base):
@@ -98,7 +126,8 @@ class Class(Base):
 
     class_id = Column(Integer, primary_key=True, index=True)
     class_name = Column(String(100), nullable=False)
-    class_code = Column(String(20), unique=True, nullable=False, index=True)
+    class_code = Column(String(20), nullable=False, index=True)  # Removed unique - now unique per school
+    school_id = Column(Integer, ForeignKey("schools.school_id"), nullable=False)
     description = Column(Text, nullable=True)
     subject = Column(String(100), nullable=True)
     grade_level = Column(String(20), nullable=True)
@@ -108,10 +137,16 @@ class Class(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     # Relationships
+    school = relationship("School", back_populates="classes")
     creator = relationship("User", foreign_keys=[created_by], backref="created_classes")
     class_teachers = relationship("ClassTeacher", back_populates="class_obj", cascade="all, delete-orphan")
     class_students = relationship("ClassStudent", back_populates="class_obj", cascade="all, delete-orphan")
     toxic_texts = relationship("ToxicText", back_populates="class_obj", cascade="all, delete-orphan")
+    
+    # Unique constraint for class_code per school
+    __table_args__ = (
+        UniqueConstraint('class_code', 'school_id', name='uq_class_code_school'),
+    )
 
 
 class ClassTeacher(Base):

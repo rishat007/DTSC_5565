@@ -66,9 +66,35 @@ class StudentService:
         
         return db_student
     
-    def get_students(self, skip: int = 0, limit: int = 100) -> list[Student]:
-        """Get list of students with pagination."""
-        return self.db.query(Student).offset(skip).limit(limit).all()
+    def get_students(self, skip: int = 0, limit: int = 100, current_user: Optional[User] = None) -> list[Student]:
+        """Get list of students with pagination.
+        
+        Role-based filtering:
+        - Super Admin: Can see all students
+        - School Admin (Admin): Can only see students in their school
+        - Other roles: No special filtering
+        """
+        from sqlalchemy.orm import joinedload
+        
+        query = self.db.query(Student).options(joinedload(Student.user))
+        
+        # Role-based access control
+        if current_user and current_user.role:
+            user_role = current_user.role.role_name
+            
+            # School Admin (Admin) can only see students in their school
+            if user_role == "Admin":
+                if current_user.school_id:
+                    # Filter students by their user's school_id
+                    # Join User table explicitly using the foreign key relationship
+                    query = query.join(User, Student.student_id == User.user_id).filter(
+                        User.school_id == current_user.school_id
+                    )
+                else:
+                    # If admin has no school_id, return empty (shouldn't happen, but safety check)
+                    query = query.filter(Student.student_id == -1)  # Return no results
+        
+        return query.offset(skip).limit(limit).all()
     
     def get_student_by_id(self, student_id: int) -> Optional[Student]:
         """Get a student by ID."""

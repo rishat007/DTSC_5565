@@ -25,6 +25,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [tokenRefreshTimer, setTokenRefreshTimer] = useState<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
+    // Set a timeout to prevent loading state from being stuck
+    const loadingTimeout = setTimeout(() => {
+      console.warn('Loading timeout reached, setting isLoading to false')
+      setIsLoading(false)
+    }, 5000) // 5 second timeout
+
     // Check for existing token and user data
     const storedToken = localStorage.getItem('token')
     const storedUser = localStorage.getItem('user')
@@ -40,6 +46,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           console.log('Token expired, logging out')
           localStorage.removeItem('token')
           localStorage.removeItem('user')
+          clearTimeout(loadingTimeout)
           setIsLoading(false)
         } else {
           // Token is valid, set token and user from storage
@@ -60,9 +67,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 // Continue with stored user data if refresh fails
               })
               .finally(() => {
+                clearTimeout(loadingTimeout)
                 setIsLoading(false)
               })
           } else {
+            clearTimeout(loadingTimeout)
             setIsLoading(false)
           }
         }
@@ -70,10 +79,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
         console.error('Error parsing stored user data or token:', error)
         localStorage.removeItem('token')
         localStorage.removeItem('user')
+        clearTimeout(loadingTimeout)
         setIsLoading(false)
       }
     } else {
+      clearTimeout(loadingTimeout)
       setIsLoading(false)
+    }
+
+    return () => {
+      clearTimeout(loadingTimeout)
     }
   }, [])
 

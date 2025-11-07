@@ -21,7 +21,8 @@ class UserService:
     
     def get_user(self, user_id: int) -> Optional[User]:
         """Get a user by ID."""
-        return self.db.query(User).filter(User.user_id == user_id).first()
+        from sqlalchemy.orm import joinedload
+        return self.db.query(User).options(joinedload(User.role)).filter(User.user_id == user_id).first()
     
     def get_user_by_email(self, email: str) -> Optional[User]:
         """Get a user by email."""
@@ -37,10 +38,46 @@ class UserService:
         limit: int = 100, 
         search: Optional[str] = None,
         role_id: Optional[int] = None,
-        is_approved: Optional[bool] = None
+        is_approved: Optional[bool] = None,
+        current_user: Optional[User] = None
     ) -> Tuple[List[User], int]:
-        """Get users with pagination and filtering."""
-        query = self.db.query(User)
+        """Get users with pagination and filtering.
+        
+        Role-based filtering:
+        - Super Admin: Can see all users
+        - School Admin (Admin): Can only see users in their school (excluding other School Admins and Super Admins)
+        - Other roles: Filtered based on permissions
+        """
+        from sqlalchemy.orm import joinedload
+        
+        query = self.db.query(User).options(joinedload(User.role))
+        
+        # Role-based access control
+        if current_user and current_user.role:
+            user_role = current_user.role.role_name
+            
+            # School Admin (Admin) can only see users in their school, excluding other Admins and Super Admins
+            if user_role == "Admin":
+                # Get Super Admin and Admin role IDs to exclude
+                super_admin_role = self.get_role_by_name("Super Admin")
+                admin_role = self.get_role_by_name("Admin")
+                
+                # Filter: Only users in the same school, and exclude Super Admin and Admin roles
+                if current_user.school_id:
+                    query = query.filter(User.school_id == current_user.school_id)
+                else:
+                    # If admin has no school_id, return empty (shouldn't happen, but safety check)
+                    query = query.filter(User.user_id == -1)  # Return no results
+                
+                # Exclude Super Admin and Admin roles
+                if super_admin_role:
+                    query = query.filter(User.role_id != super_admin_role.role_id)
+                if admin_role:
+                    query = query.filter(User.role_id != admin_role.role_id)
+            
+            # Super Admin can see everyone (no filtering needed)
+            # Other roles (Teacher, Parent, Student) - no special filtering here
+            # They should use role-specific endpoints
         
         # Apply filters
         if search:
@@ -276,21 +313,57 @@ class UserService:
         
         return True, None
     
-    def get_user_statistics(self) -> Dict[str, Any]:
-        """Get user statistics for dashboard."""
+    def get_user_statistics(self, current_user: Optional[User] = None) -> Dict[str, Any]:
+        """Get user statistics for dashboard.
+        
+        Role-based filtering:
+        - Super Admin: Can see all users
+        - School Admin (Admin): Can only see users in their school (excluding Super Admin and Admin roles)
+        """
         try:
-            total_users = self.db.query(User).count()
-            approved_users = self.db.query(User).filter(User.is_approved == True).count()
-            pending_approvals = self.db.query(ApprovalRequest).filter(ApprovalRequest.status == "pending").count()
+            # Base query for users
+            user_query = self.db.query(User)
+            approval_query = self.db.query(ApprovalRequest).filter(ApprovalRequest.status == "pending")
             
-            # Count by role
+            # Role-based access control
+            if current_user and current_user.role:
+                user_role = current_user.role.role_name
+                
+                # School Admin (Admin) can only see users in their school
+                if user_role == "Admin":
+                    if current_user.school_id:
+                        # Filter users by school_id
+                        user_query = user_query.filter(User.school_id == current_user.school_id)
+                        
+                        # Filter approvals by users in the admin's school
+                        approval_query = approval_query.join(User).filter(User.school_id == current_user.school_id)
+                        
+                        # Exclude Super Admin and Admin roles from counts
+                        super_admin_role = self.get_role_by_name("Super Admin")
+                        admin_role = self.get_role_by_name("Admin")
+                        if super_admin_role:
+                            user_query = user_query.filter(User.role_id != super_admin_role.role_id)
+                        if admin_role:
+                            user_query = user_query.filter(User.role_id != admin_role.role_id)
+                    else:
+                        # If admin has no school_id, return empty (shouldn't happen, but safety check)
+                        user_query = user_query.filter(User.user_id == -1)
+                        approval_query = approval_query.filter(ApprovalRequest.request_id == -1)
+            
+            total_users = user_query.count()
+            approved_users = user_query.filter(User.is_approved == True).count()
+            pending_approvals = approval_query.count()
+            
+            # Count by role (with same filtering)
             role_counts = {}
             roles = self.db.query(Role).all()
             for role in roles:
-                count = self.db.query(User).filter(
+                role_user_query = user_query.filter(
                     and_(User.role_id == role.role_id, User.is_approved == True)
-                ).count()
-                role_counts[role.role_name] = count
+                )
+                count = role_user_query.count()
+                if count > 0:  # Only include roles with users
+                    role_counts[role.role_name] = count
             
             return {
                 "total_users": total_users,

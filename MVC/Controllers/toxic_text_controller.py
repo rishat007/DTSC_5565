@@ -21,28 +21,47 @@ from MVC.Utils.auth_utils import (
 
 def convert_toxic_text_to_response(toxic_text) -> ToxicTextResponse:
     """Convert ToxicText model to ToxicTextResponse format."""
-    return ToxicTextResponse(
-        toxic_id=toxic_text.toxic_id,
-        student_id=toxic_text.student_id,
-        class_id=toxic_text.class_id,
-        toxic_data=toxic_text.toxic_data,
-        severity_level=toxic_text.severity_level,
-        notes=toxic_text.notes,
-        detected_at=toxic_text.detected_at,
-        is_resolved=toxic_text.is_resolved,
-        resolved_at=toxic_text.resolved_at,
-        resolved_by=toxic_text.resolved_by,
-        student_info={
-            "user_id": toxic_text.student.user_id,
-            "username": toxic_text.student.username,
-            "email": toxic_text.student.email
-        } if toxic_text.student else None,
-        class_info={
-            "class_id": toxic_text.class_obj.class_id,
-            "class_name": toxic_text.class_obj.class_name,
-            "class_code": toxic_text.class_obj.class_code
-        } if toxic_text.class_obj else None
-    )
+    try:
+        return ToxicTextResponse(
+            toxic_id=toxic_text.toxic_id,
+            student_id=toxic_text.student_id,
+            class_id=toxic_text.class_id,
+            toxic_data=toxic_text.toxic_data if hasattr(toxic_text, 'toxic_data') else {},
+            severity_level=toxic_text.severity_level if hasattr(toxic_text, 'severity_level') else 'low',
+            notes=toxic_text.notes if hasattr(toxic_text, 'notes') else None,
+            detected_at=toxic_text.detected_at,
+            is_resolved=toxic_text.is_resolved if hasattr(toxic_text, 'is_resolved') else False,
+            resolved_at=toxic_text.resolved_at if hasattr(toxic_text, 'resolved_at') else None,
+            resolved_by=toxic_text.resolved_by if hasattr(toxic_text, 'resolved_by') else None,
+            student_info={
+                "user_id": toxic_text.student.user_id,
+                "username": toxic_text.student.username,
+                "email": toxic_text.student.email
+            } if toxic_text.student else None,
+            class_info={
+                "class_id": toxic_text.class_obj.class_id,
+                "class_name": toxic_text.class_obj.class_name,
+                "class_code": toxic_text.class_obj.class_code
+            } if toxic_text.class_obj else None
+        )
+    except Exception as e:
+        import logging
+        logging.error(f"Error converting toxic text to response: {str(e)}")
+        # Return a minimal response to prevent crashes
+        return ToxicTextResponse(
+            toxic_id=toxic_text.toxic_id,
+            student_id=toxic_text.student_id,
+            class_id=toxic_text.class_id,
+            toxic_data={},
+            severity_level='low',
+            notes=None,
+            detected_at=toxic_text.detected_at,
+            is_resolved=False,
+            resolved_at=None,
+            resolved_by=None,
+            student_info=None,
+            class_info=None
+        )
 
 
 router = APIRouter(prefix="/toxic-texts", tags=["toxic-texts"])
@@ -138,7 +157,8 @@ async def get_toxic_texts(
         severity_level=severity_level,
         is_resolved=is_resolved,
         start_date=start_date,
-        end_date=end_date
+        end_date=end_date,
+        current_user=current_user  # Pass current user for role-based filtering
     )
     
     pages = math.ceil(total / size) if total > 0 else 1
@@ -304,7 +324,7 @@ async def get_toxic_text_statistics(
     """Get toxic text statistics. Admin only."""
     try:
         toxic_text_service = ToxicTextService(db)
-        stats = toxic_text_service.get_toxic_text_statistics(class_id=class_id, days=days)
+        stats = toxic_text_service.get_toxic_text_statistics(class_id=class_id, days=days, current_user=current_user)
         
         # Ensure recent_activity is properly formatted
         if 'recent_activity' in stats and isinstance(stats['recent_activity'], list):
@@ -326,16 +346,35 @@ async def get_toxic_text_statistics(
         )
 
 
-@router.get("/teacher/my-classes")
+@router.get("/teacher")
 async def get_teacher_toxic_texts(
     limit: int = Query(100, ge=1, le=500, description="Maximum number of toxic texts to return"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_teacher_user)
 ):
-    """Get toxic texts for classes taught by the current teacher."""
-    toxic_text_service = ToxicTextService(db)
-    toxic_texts = toxic_text_service.get_teacher_toxic_texts(current_user.user_id, limit)
-    return [convert_toxic_text_to_response(tt) for tt in toxic_texts]
+    """Get toxic texts for classes taught by the current teacher.
+    Returns empty list on error to prevent frontend crashes.
+    """
+    try:
+        toxic_text_service = ToxicTextService(db)
+        toxic_texts = toxic_text_service.get_teacher_toxic_texts(current_user.user_id, limit)
+        
+        result = []
+        for tt in toxic_texts:
+            try:
+                result.append(convert_toxic_text_to_response(tt))
+            except Exception as e:
+                import logging
+                logging.error(f"Error converting toxic text {tt.toxic_id}: {str(e)}")
+                continue
+        
+        return result
+    except Exception as e:
+        import logging
+        import traceback
+        logging.error(f"Error fetching teacher toxic texts: {str(e)}")
+        logging.error(traceback.format_exc())
+        return []
 
 
 @router.get("/student/my-toxic-texts")

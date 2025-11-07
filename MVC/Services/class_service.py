@@ -30,10 +30,29 @@ class ClassService:
         search: Optional[str] = None,
         subject: Optional[str] = None,
         grade_level: Optional[str] = None,
-        is_active: Optional[bool] = None
+        is_active: Optional[bool] = None,
+        current_user: Optional[User] = None
     ) -> Tuple[List[Class], int]:
-        """Get classes with pagination and filtering."""
+        """Get classes with pagination and filtering.
+        
+        Role-based filtering:
+        - Super Admin: Can see all classes
+        - School Admin (Admin): Can only see classes in their school
+        - Other roles: No special filtering
+        """
         query = self.db.query(Class)
+        
+        # Role-based access control
+        if current_user and current_user.role:
+            user_role = current_user.role.role_name
+            
+            # School Admin (Admin) can only see classes in their school
+            if user_role == "Admin":
+                if current_user.school_id:
+                    query = query.filter(Class.school_id == current_user.school_id)
+                else:
+                    # If admin has no school_id, return empty (shouldn't happen, but safety check)
+                    query = query.filter(Class.class_id == -1)  # Return no results
         
         # Apply filters
         if search:
@@ -339,31 +358,51 @@ class ClassService:
         
         return students_data
     
-    def get_class_statistics(self) -> Dict[str, Any]:
-        """Get class statistics for dashboard."""
+    def get_class_statistics(self, current_user: Optional[User] = None) -> Dict[str, Any]:
+        """Get class statistics for dashboard.
+        
+        Role-based filtering:
+        - Super Admin: Can see all classes
+        - School Admin (Admin): Can only see classes in their school
+        """
         try:
-            total_classes = self.db.query(Class).count()
-            active_classes = self.db.query(Class).filter(Class.is_active == True).count()
+            # Base query for classes
+            class_query = self.db.query(Class)
             
-            # Count by subject
+            # Role-based access control
+            if current_user and current_user.role:
+                user_role = current_user.role.role_name
+                
+                # School Admin (Admin) can only see classes in their school
+                if user_role == "Admin":
+                    if current_user.school_id:
+                        class_query = class_query.filter(Class.school_id == current_user.school_id)
+                    else:
+                        # If admin has no school_id, return empty (shouldn't happen, but safety check)
+                        class_query = class_query.filter(Class.class_id == -1)
+            
+            total_classes = class_query.count()
+            active_classes = class_query.filter(Class.is_active == True).count()
+            
+            # Count by subject (with same filtering)
             subject_counts = {}
-            subjects = self.db.query(Class.subject).filter(Class.subject.isnot(None)).distinct().all()
-            for subject in subjects:
-                if subject[0]:  # subject[0] is the actual subject value
-                    count = self.db.query(Class).filter(
-                        and_(Class.subject == subject[0], Class.is_active == True)
+            subjects = class_query.filter(Class.subject.isnot(None)).with_entities(Class.subject).distinct().all()
+            for subject_tuple in subjects:
+                if subject_tuple[0]:  # subject_tuple[0] is the actual subject value
+                    count = class_query.filter(
+                        and_(Class.subject == subject_tuple[0], Class.is_active == True)
                     ).count()
-                    subject_counts[subject[0]] = count
+                    subject_counts[subject_tuple[0]] = count
             
-            # Count by grade level
+            # Count by grade level (with same filtering)
             grade_counts = {}
-            grades = self.db.query(Class.grade_level).filter(Class.grade_level.isnot(None)).distinct().all()
-            for grade in grades:
-                if grade[0]:  # grade[0] is the actual grade value
-                    count = self.db.query(Class).filter(
-                        and_(Class.grade_level == grade[0], Class.is_active == True)
+            grades = class_query.filter(Class.grade_level.isnot(None)).with_entities(Class.grade_level).distinct().all()
+            for grade_tuple in grades:
+                if grade_tuple[0]:  # grade_tuple[0] is the actual grade value
+                    count = class_query.filter(
+                        and_(Class.grade_level == grade_tuple[0], Class.is_active == True)
                     ).count()
-                    grade_counts[grade[0]] = count
+                    grade_counts[grade_tuple[0]] = count
             
             return {
                 "total_classes": total_classes,

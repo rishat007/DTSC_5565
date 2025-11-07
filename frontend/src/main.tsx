@@ -63,6 +63,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                 color: '#fff',
               },
             }}
+            containerStyle={{
+              zIndex: 9999,
+            }}
           />
         </BrowserRouter>
       </QueryClientProvider>

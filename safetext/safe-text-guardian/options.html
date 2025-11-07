@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>SafeText Guardian — Sync</title>
+  <link rel="stylesheet" href="options.css">
+  <script src="options.js" defer></script>
+</head>
+<body>
+  
+  <div class="page">
+      <div class="card">
+        <div class="card-header">
+         <div class="logo-circle"><img class="logo-img" id="brandLogo" src="assets/icon128.png" alt="SafeText Guardian" /></div>
+        <div class="titles">
+          <div class="brand-name">SafeText-Guardian-system</div>
+          <h2>Connect Your Profile</h2>
+          <p class="subtitle">Choose your school, class, and student to enable real‑time SafeText protection.</p>
+        </div>
+      </div>
+
+      <form id="profileForm" autocomplete="off" class="form">
+        <label>School
+          <select id="schoolCode" required>
+            <option value="">-- Select School --</option>
+          </select>
+        </label>
+
+        <label>Class
+          <select id="classCode" required disabled>
+            <option value="">-- Select Class --</option>
+          </select>
+        </label>
+
+        <label>Student
+          <select id="studentName" required disabled>
+            <option value="">-- Select Student --</option>
+          </select>
+        </label>
+
+        <label>Student ID (auto‑filled)
+          <input id="studentId" type="text" required readonly>
+        </label>
+
+    <button type="submit" id="saveBtn">Save & Continue</button>
+        <span id="saveState" class="save-state"></span>
+  </form>
+
+      <div class="help">
+        Having trouble? Ensure the SafeText API is running and that your school has classes and students configured.
+      </div>
+    </div>
+  </div>
+</body>
+</html>

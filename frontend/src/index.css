@@ -55,5 +55,28 @@
   }
   body {
     @apply bg-background text-foreground;
+    background-color: #f9fafb !important; /* Light gray background - override dark mode */
+  }
+  
+  /* Prevent dark overlays from blocking interactions */
+  body:not(.dark) {
+    background-color: #f9fafb !important;
+  }
+  
+  /* Ensure modals and overlays don't block when not needed */
+  [data-headlessui-state] {
+    pointer-events: auto;
+  }
+}
+
+/* Global fix for stuck overlays */
+body {
+  background-color: #f9fafb !important;
+}
+
+/* Ensure mobile sidebar overlay is only visible when needed */
+@media (min-width: 1024px) {
+  .lg\:hidden + * {
+    display: none !important;
   }
 }

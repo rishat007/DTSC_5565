@@ -12,6 +12,7 @@ import { StudentsPage } from '@/pages/StudentsPage'
 import { ToxicTextsPage } from '@/pages/ToxicTextsPage'
 import { ApprovalsPage } from '@/pages/ApprovalsPage'
 import { ProfilePage } from '@/pages/ProfilePage'
+import { SchoolsPage } from '@/pages/SchoolsPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
 function App() {
@@ -31,6 +32,7 @@ function App() {
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="teacher-dashboard" element={<TeacherDashboardPage />} />
           <Route path="parent-dashboard" element={<ParentDashboardPage />} />
+          <Route path="schools" element={<SchoolsPage />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="classes" element={<ClassesPage />} />
           <Route path="students" element={<StudentsPage />} />

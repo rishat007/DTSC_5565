@@ -152,15 +152,36 @@ export function DashboardPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
 
-  console.log('Dashboard user:', user)
-  console.log('User role:', user?.role?.role_name)
+  const userRole = user?.role?.role_name
+  const isSuperAdmin = userRole === 'Super Admin'
+  const isSchoolAdmin = userRole === 'Admin'  // School Admin
+  const isAdmin = isSuperAdmin || isSchoolAdmin  // Both Super Admin and School Admin
+  const isTeacher = userRole === 'Teacher'
+  const isParent = userRole === 'Parent'
+  const isStudent = userRole === 'Student'
 
+  // Redirect non-admin roles to their specific dashboards
+  // Role Hierarchy: Super Admin > School Admin > Teacher/Parent > Student
+  React.useEffect(() => {
+    if (userRole && !isAdmin) {
+      if (isTeacher) {
+        navigate('/teacher-dashboard', { replace: true })
+      } else if (isParent) {
+        navigate('/parent-dashboard', { replace: true })
+      } else if (isStudent) {
+        navigate('/profile', { replace: true })
+      }
+    }
+  }, [userRole, isAdmin, isTeacher, isParent, isStudent, navigate])
+
+  // Only fetch admin-level statistics if user is Super Admin or Admin
   const { data: userStats, error: userStatsError } = useQuery({
     queryKey: ['userStatistics'],
     queryFn: () => {
       console.log('Fetching user statistics...')
       return apiService.getUserStatistics()
     },
+    enabled: isAdmin, // Only fetch if admin
   })
 
   const { data: classStats, error: classStatsError } = useQuery({
@@ -169,6 +190,7 @@ export function DashboardPage() {
       console.log('Fetching class statistics...')
       return apiService.getClassStatistics()
     },
+    enabled: isAdmin, // Only fetch if admin
   })
 
   const { data: toxicTextStats, error: toxicTextStatsError } = useQuery({
@@ -177,6 +199,7 @@ export function DashboardPage() {
       console.log('Fetching toxic text statistics...')
       return apiService.getToxicTextStatistics()
     },
+    enabled: isAdmin, // Only fetch if admin
   })
 
   const { data: approvals, error: approvalsError } = useQuery({
@@ -185,6 +208,7 @@ export function DashboardPage() {
       console.log('Fetching approvals...')
       return apiService.getApprovals(1, 5)
     },
+    enabled: isAdmin, // Only fetch if admin
   })
 
   // Log errors for debugging
@@ -256,92 +280,117 @@ export function DashboardPage() {
       {/* Welcome Section */}
       <div className="bg-white shadow rounded-lg p-6">
         <h1 className="text-2xl font-bold text-gray-900">
-          Welcome back, {user?.username}!
+          Welcome back, {user?.first_name && user?.last_name 
+            ? `${user.first_name} ${user.last_name}`.trim().toUpperCase()
+            : user?.username}!
         </h1>
         <p className="mt-2 text-gray-600">
-          Here's what's happening with SafeText Guardian today.
+          {isSuperAdmin
+            ? 'Here\'s what\'s happening across all schools in SafeText Guardian today.'
+            : isSchoolAdmin
+            ? 'Here\'s what\'s happening in your school today.'
+            : userRole === 'Teacher'
+            ? 'Here\'s an overview of your classes and students.'
+            : userRole === 'Parent'
+            ? 'Here\'s an overview of your children\'s activity.'
+            : 'Welcome to SafeText Guardian.'}
         </p>
+        {userRole && (
+          <p className="mt-1 text-sm text-gray-500">
+            Role: <span className="font-medium">
+              {isSuperAdmin ? 'Super Admin' : isSchoolAdmin ? 'School Admin' : userRole}
+            </span>
+            {isSchoolAdmin && user?.school?.school_name && (
+              <span className="ml-2">• {user.school.school_name}</span>
+            )}
+          </p>
+        )}
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title="Total Users"
-          value={formatNumber(userStats?.total_users || 0)}
-          icon={<Users className="h-6 w-6" />}
-          color="blue"
-          delay={100}
-          change="+12%"
-          changeType="positive"
-          href="/users"
-        />
-        <StatCard
-          title="Active Classes"
-          value={formatNumber(classStats?.active_classes || 0)}
-          icon={<BookOpen className="h-6 w-6" />}
-          color="green"
-          delay={200}
-          change="+8%"
-          changeType="positive"
-          href="/classes"
-        />
-        <StatCard
-          title="Toxic Texts Detected"
-          value={formatNumber(toxicTextStats?.total_toxic_texts || 0)}
-          icon={<ShieldAlert className="h-6 w-6" />}
-          color="red"
-          delay={300}
-          change="-5%"
-          changeType="negative"
-          href="/toxic-texts"
-        />
-        <StatCard
-          title="Pending Approvals"
-          value={formatNumber(pendingApprovals)}
-          icon={<CheckCircle className="h-6 w-6" />}
-          color="yellow"
-          delay={400}
-          change="+3%"
-          changeType="positive"
-          href="/approvals"
-        />
-      </div>
+      {/* Stats Grid - Only show admin stats for Super Admin/Admin */}
+      {isAdmin && (
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            title="Total Users"
+            value={formatNumber(userStats?.total_users || 0)}
+            icon={<Users className="h-6 w-6" />}
+            color="blue"
+            delay={100}
+            change="+12%"
+            changeType="positive"
+            href="/users"
+          />
+          <StatCard
+            title="Active Classes"
+            value={formatNumber(classStats?.active_classes || 0)}
+            icon={<BookOpen className="h-6 w-6" />}
+            color="green"
+            delay={200}
+            change="+8%"
+            changeType="positive"
+            href="/classes"
+          />
+          <StatCard
+            title="Toxic Texts Detected"
+            value={formatNumber(toxicTextStats?.total_toxic_texts || 0)}
+            icon={<ShieldAlert className="h-6 w-6" />}
+            color="red"
+            delay={300}
+            change="-5%"
+            changeType="negative"
+            href="/toxic-texts"
+          />
+          <StatCard
+            title="Pending Approvals"
+            value={formatNumber(pendingApprovals)}
+            icon={<CheckCircle className="h-6 w-6" />}
+            color="yellow"
+            delay={400}
+            change="+3%"
+            changeType="positive"
+            href="/approvals"
+          />
+        </div>
+      )}
 
-      {/* Additional Stats */}
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard
-          title="Unresolved Issues"
-          value={formatNumber(toxicTextStats?.unresolved_count || 0)}
-          icon={<AlertTriangle className="h-6 w-6" />}
-          color="red"
-          delay={500}
-          change="-15%"
-          changeType="negative"
-          href="/toxic-texts"
-        />
-        <StatCard
-          title="Resolution Rate"
-          value={`${Math.round(((toxicTextStats?.resolved_count || 0) / Math.max(toxicTextStats?.total_toxic_texts || 1, 1)) * 100)}%`}
-          icon={<TrendingUp className="h-6 w-6" />}
-          color="green"
-          delay={600}
-          change="+18%"
-          changeType="positive"
-          href="/toxic-texts"
-        />
-        <StatCard
-          title="Total Students"
-          value={formatNumber(3)}
-          icon={<Users className="h-6 w-6" />}
-          color="purple"
-          delay={700}
-          change="+25%"
-          changeType="positive"
-          href="/students"
-        />
-      </div>
+      {/* Additional Stats - Only show for Super Admin/Admin */}
+      {isAdmin && (
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <StatCard
+            title="Unresolved Issues"
+            value={formatNumber(toxicTextStats?.unresolved_count || 0)}
+            icon={<AlertTriangle className="h-6 w-6" />}
+            color="red"
+            delay={500}
+            change="-15%"
+            changeType="negative"
+            href="/toxic-texts"
+          />
+          <StatCard
+            title="Resolution Rate"
+            value={`${Math.round(((toxicTextStats?.resolved_count || 0) / Math.max(toxicTextStats?.total_toxic_texts || 1, 1)) * 100)}%`}
+            icon={<TrendingUp className="h-6 w-6" />}
+            color="green"
+            delay={600}
+            change="+18%"
+            changeType="positive"
+            href="/toxic-texts"
+          />
+          <StatCard
+            title="Total Students"
+            value={formatNumber(userStats?.role_distribution?.['Student'] || 0)}
+            icon={<Users className="h-6 w-6" />}
+            color="purple"
+            delay={700}
+            change="+25%"
+            changeType="positive"
+            href="/students"
+          />
+        </div>
+      )}
 
-      {/* Charts Section */}
+      {/* Charts Section - Only show for Super Admin/Admin */}
+      {isAdmin && (
       <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
         {/* Toxicity Severity Distribution */}
         <div 
@@ -407,8 +456,10 @@ export function DashboardPage() {
           </div>
         </div>
       </div>
+      )}
 
-      {/* Time-based Charts */}
+      {/* Time-based Charts - Only show for Super Admin/Admin */}
+      {isAdmin && (
       <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
         {/* Toxic Texts Over Time */}
         <div 
@@ -473,9 +524,10 @@ export function DashboardPage() {
           </div>
         </div>
       </div>
+      )}
 
-      {/* Class Subject Distribution */}
-      {classSubjectData.length > 0 && (
+      {/* Class Subject Distribution - Only show for Super Admin/Admin */}
+      {isAdmin && classSubjectData.length > 0 && (
         <div 
           className="bg-white shadow-lg rounded-xl p-4 sm:p-6 transform transition-all duration-300 hover:shadow-xl hover:-translate-y-1 cursor-pointer"
           onClick={() => navigate('/classes')}
@@ -504,7 +556,8 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Recent Activity */}
+      {/* Recent Activity - Only show for Super Admin/Admin */}
+      {isAdmin && (
       <div className="bg-white shadow rounded-lg">
         <div className="px-6 py-4 border-b border-gray-200">
           <h3 className="text-lg font-medium text-gray-900">Recent Activity</h3>
@@ -565,8 +618,10 @@ export function DashboardPage() {
           </div>
         </div>
       </div>
+      )}
 
-      {/* Quick Actions */}
+      {/* Quick Actions - Only show for Super Admin/Admin */}
+      {isAdmin && (
       <div className="bg-white shadow rounded-lg">
         <div className="px-6 py-4 border-b border-gray-200">
           <h3 className="text-lg font-medium text-gray-900">Quick Actions</h3>
@@ -604,6 +659,7 @@ export function DashboardPage() {
           </div>
         </div>
       </div>
+      )}
     </div>
   )
 }

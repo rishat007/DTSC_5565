@@ -73,9 +73,14 @@ async def get_pending_approval_requests(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_admin_user)
 ):
-    """Get pending approval requests. Admin only."""
+    """Get pending approval requests. Admin only.
+    
+    Role-based access:
+    - Super Admin: Can see all approval requests
+    - School Admin (Admin): Can only see approval requests for users in their school
+    """
     approval_service = ApprovalService(db)
-    requests = approval_service.get_pending_approvals(skip=skip, limit=limit)
+    requests = approval_service.get_pending_approvals(skip=skip, limit=limit, current_user=current_user)
     return [ApprovalRequestResponse.from_orm(req) for req in requests]
 
 

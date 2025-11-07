@@ -76,7 +76,13 @@ async def read_users(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_approved_user)
 ):
-    """Get list of users with pagination and filtering."""
+    """Get list of users with pagination and filtering.
+    
+    Role-based access:
+    - Super Admin: Can see all users
+    - School Admin (Admin): Can only see users in their school (excluding other School Admins and Super Admins)
+    - Other roles: Limited access based on permissions
+    """
     skip = (page - 1) * size
     user_service = UserService(db)
     users, total = user_service.get_users(
@@ -84,7 +90,8 @@ async def read_users(
         limit=size, 
         search=search, 
         role_id=role_id, 
-        is_approved=is_approved
+        is_approved=is_approved,
+        current_user=current_user  # Pass current user for role-based filtering
     )
     
     pages = math.ceil(total / size) if total > 0 else 1
@@ -104,7 +111,13 @@ async def read_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_approved_user)
 ):
-    """Get a specific user by ID."""
+    """Get a specific user by ID.
+    
+    Role-based access:
+    - Super Admin: Can see any user
+    - School Admin (Admin): Can only see users in their school (excluding other School Admins and Super Admins)
+    - Other roles: Limited access based on permissions
+    """
     user_service = UserService(db)
     db_user = user_service.get_user(user_id)
     
@@ -113,6 +126,28 @@ async def read_user(
             status_code=status.HTTP_404_NOT_FOUND, 
             detail="User not found"
         )
+    
+    # Role-based access control - School Admin restrictions
+    if current_user.role:
+        user_role = current_user.role.role_name
+        
+        # School Admin (Admin) cannot see Super Admins or other School Admins
+        if user_role == "Admin":
+            target_user_role = db_user.role.role_name if db_user.role else None
+            
+            # Check if target user is Super Admin or Admin
+            if target_user_role in ["Super Admin", "Admin"]:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Access denied. You cannot view Super Admin or other School Admin accounts."
+                )
+            
+            # Check if target user is in the same school
+            if current_user.school_id and db_user.school_id != current_user.school_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Access denied. You can only view users in your school."
+                )
     
     # Check permissions
     if not check_user_permissions(current_user, db_user, "read"):
@@ -201,9 +236,14 @@ async def get_user_statistics_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_admin_user)
 ):
-    """Get user statistics for dashboard. Admin only."""
+    """Get user statistics for dashboard. Admin only.
+    
+    Role-based access:
+    - Super Admin: Can see all user statistics
+    - School Admin (Admin): Can only see statistics for users in their school
+    """
     user_service = UserService(db)
-    stats = user_service.get_user_statistics()
+    stats = user_service.get_user_statistics(current_user=current_user)
     return stats
 
 

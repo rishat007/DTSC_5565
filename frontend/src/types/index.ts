@@ -11,11 +11,17 @@ export interface User {
   last_name?: string
   phone?: string
   bio?: string
+  school_id?: number
   created_at: string
   updated_at: string
   role?: {
     role_id: number
     role_name: string
+  }
+  school?: {
+    school_id: number
+    school_name: string
+    school_code: string
   }
 }
 
@@ -285,4 +291,42 @@ export interface NotificationListResponse {
   notifications: Notification[]
   unread_count: number
   total_count: number
+}
+
+// School Types
+export interface School {
+  school_id: number
+  school_name: string
+  school_code: string
+  address?: string
+  phone?: string
+  email?: string
+  is_active: boolean
+  created_by: number
+  created_at: string
+  updated_at: string
+}
+
+export interface SchoolCreate {
+  school_name: string
+  school_code: string
+  address?: string
+  phone?: string
+  email?: string
+}
+
+export interface SchoolUpdate {
+  school_name?: string
+  address?: string
+  phone?: string
+  email?: string
+  is_active?: boolean
+}
+
+export interface SchoolListResponse {
+  schools: School[]
+  total: number
+  page: number
+  size: number
+  pages: number
 }

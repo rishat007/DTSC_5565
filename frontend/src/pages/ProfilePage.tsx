@@ -47,7 +47,7 @@ export function ProfilePage() {
   // Fetch current user data
   const { data: currentUser, isLoading } = useQuery({
     queryKey: ['currentUser', user?.user_id],
-    queryFn: () => apiService.getUser(user?.user_id || 0),
+    queryFn: () => apiService.getCurrentUserProfile(),
     enabled: !!user?.user_id
   })
 
@@ -448,12 +448,28 @@ export function ProfilePage() {
                   <div className="relative">
                     {currentUser?.profile_picture ? (
                       <img 
-                        src={`http://localhost:8001/${currentUser.profile_picture}`}
+                        src={(() => {
+                          const path = currentUser.profile_picture
+                          if (path.startsWith('http')) return path
+                          // Remove leading 'uploads/' if present since /api/uploads/ already includes it
+                          const cleanPath = path.replace(/^uploads\//, '')
+                          return `/api/uploads/${cleanPath}`
+                        })()}
                         alt="Profile"
                         className="h-24 w-24 rounded-full object-cover border-4 border-white shadow-lg"
                         onError={(e) => {
                           console.error('Image load error:', e)
                           console.log('Profile picture path:', currentUser.profile_picture)
+                          // Fallback to initials if image fails to load
+                          const target = e.target as HTMLImageElement
+                          target.style.display = 'none'
+                          const parent = target.parentElement
+                          if (parent) {
+                            const fallback = document.createElement('div')
+                            fallback.className = 'h-24 w-24 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-2xl font-bold'
+                            fallback.textContent = currentUser?.username?.charAt(0).toUpperCase() || 'U'
+                            parent.appendChild(fallback)
+                          }
                         }}
                       />
                     ) : previewUrl ? (

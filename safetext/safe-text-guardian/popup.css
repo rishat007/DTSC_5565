@@ -1,0 +1,4 @@
+body { min-width: 250px; font-family: system-ui, sans-serif; padding: 10px; }
+#status { margin-bottom: 10px; }
+button { padding: 8px 12px; border: 0; border-radius: 8px; background: #06c; color: #fff; font-weight: 700; }
+#quickIndex { margin-top: 10px; font-size: 14px; }

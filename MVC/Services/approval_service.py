@@ -164,11 +164,32 @@ class ApprovalService:
         
         return True
     
-    def get_pending_approvals(self, skip: int = 0, limit: int = 100) -> List[ApprovalRequest]:
-        """Get pending approval requests."""
-        return self.db.query(ApprovalRequest).filter(
+    def get_pending_approvals(self, skip: int = 0, limit: int = 100, current_user: Optional[User] = None) -> List[ApprovalRequest]:
+        """Get pending approval requests.
+        
+        Role-based filtering:
+        - Super Admin: Can see all approval requests
+        - School Admin (Admin): Can only see approval requests for users in their school
+        - Other roles: No special filtering
+        """
+        query = self.db.query(ApprovalRequest).filter(
             ApprovalRequest.status == "pending"
-        ).offset(skip).limit(limit).all()
+        )
+        
+        # Role-based access control
+        if current_user and current_user.role:
+            user_role = current_user.role.role_name
+            
+            # School Admin (Admin) can only see approval requests for users in their school
+            if user_role == "Admin":
+                if current_user.school_id:
+                    # Filter by users in the admin's school
+                    query = query.join(User).filter(User.school_id == current_user.school_id)
+                else:
+                    # If admin has no school_id, return empty (shouldn't happen, but safety check)
+                    query = query.filter(ApprovalRequest.request_id == -1)  # Return no results
+        
+        return query.offset(skip).limit(limit).all()
     
     def get_user_approval_requests(self, user_id: int) -> List[ApprovalRequest]:
         """Get approval requests for a specific user."""
