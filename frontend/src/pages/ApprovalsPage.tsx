@@ -290,7 +290,7 @@ export function ApprovalsPage() {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          {approval.request_type.charAt(0).toUpperCase() + approval.request_type.slice(1)} Request
+                          {(approval.request_type || 'create').charAt(0).toUpperCase() + (approval.request_type || 'create').slice(1)} Request
                         </div>
                         <div className="text-sm text-gray-500">
                           Request ID: #{approval.request_id}
@@ -332,11 +332,11 @@ export function ApprovalsPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(approval.status)}`}>
+                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(approval.status || 'pending')}`}>
                         {approval.status === 'pending' && <Clock className="h-3 w-3 mr-1" />}
                         {approval.status === 'approved' && <Check className="h-3 w-3 mr-1" />}
                         {approval.status === 'rejected' && <X className="h-3 w-3 mr-1" />}
-                        {approval.status.charAt(0).toUpperCase() + approval.status.slice(1)}
+                        {(approval.status || 'pending').charAt(0).toUpperCase() + (approval.status || 'pending').slice(1)}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
@@ -431,12 +431,12 @@ function ApprovalDetailsModal({ approval, onClose, onApprove, onReject, isLoadin
                 </div>
                 <div>
                   <span className="font-medium text-gray-700">Type:</span>
-                  <span className="ml-2 text-gray-900 capitalize">{approval.request_type}</span>
+                  <span className="ml-2 text-gray-900 capitalize">{approval.request_type || 'create'}</span>
                 </div>
                 <div>
                   <span className="font-medium text-gray-700">Status:</span>
-                  <span className={`ml-2 inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(approval.status)}`}>
-                    {approval.status.charAt(0).toUpperCase() + approval.status.slice(1)}
+                  <span className={`ml-2 inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(approval.status || 'pending')}`}>
+                    {(approval.status || 'pending').charAt(0).toUpperCase() + (approval.status || 'pending').slice(1)}
                   </span>
                 </div>
                 <div>

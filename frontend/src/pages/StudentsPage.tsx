@@ -23,6 +23,7 @@ import {
 import { apiService } from '@/services/api'
 import { Student, StudentCreateComplete, User as UserType, Class } from '@/types'
 import { formatDate, getStatusColor, generateInitials } from '@/utils'
+import { useAuth } from '@/contexts/AuthContext'
 import toast from 'react-hot-toast'
 
 interface StudentFilters {
@@ -32,6 +33,11 @@ interface StudentFilters {
 }
 
 export function StudentsPage() {
+  const { user } = useAuth()
+  const userRole = user?.role?.role_name
+  const isTeacher = userRole === 'Teacher'
+  const isAdmin = userRole === 'Super Admin' || userRole === 'Admin'
+  
   const [filters, setFilters] = useState<StudentFilters>({
     search: '',
     grade_level: '',
@@ -46,11 +52,51 @@ export function StudentsPage() {
 
   const queryClient = useQueryClient()
 
+  // Check if user is approved (required for teachers)
+  const isUserApproved = user?.is_approved !== false
+
   // Fetch students with filters
   const { data: studentsData, isLoading, error } = useQuery({
-    queryKey: ['students', page, pageSize, filters],
+    queryKey: ['students', page, pageSize, filters, isTeacher],
     queryFn: () => apiService.getStudents(page, pageSize),
+    enabled: isUserApproved, // Only fetch if user is approved
+    staleTime: 30000, // Consider data fresh for 30 seconds
+    refetchOnWindowFocus: false,
+    refetchOnMount: true, // Always refetch on mount to ensure fresh data
   })
+  
+  // Apply client-side filtering for teachers (since API doesn't support filters for teacher endpoint)
+  const filteredStudents = React.useMemo(() => {
+    if (!studentsData) return []
+    
+    let filtered = [...studentsData]
+    
+    // Apply search filter
+    if (filters.search) {
+      const searchLower = filters.search.toLowerCase()
+      filtered = filtered.filter(student => 
+        student.user?.username?.toLowerCase().includes(searchLower) ||
+        student.user?.email?.toLowerCase().includes(searchLower)
+      )
+    }
+    
+    // Apply grade level filter
+    if (filters.grade_level) {
+      filtered = filtered.filter(student => 
+        student.grade_level?.toLowerCase().includes(filters.grade_level.toLowerCase())
+      )
+    }
+    
+    // Apply class filter
+    if (filters.class_id) {
+      filtered = filtered.filter(student => 
+        student.class_id === filters.class_id || 
+        student.class_info?.class_id === filters.class_id
+      )
+    }
+    
+    return filtered
+  }, [studentsData, filters])
 
   // Fetch users for parent/teacher assignment
   const { data: usersData } = useQuery({
@@ -132,7 +178,7 @@ export function StudentsPage() {
 
   const parents = usersData?.items?.filter(user => user.role?.role_name === 'Parent') || []
   const teachers = usersData?.items?.filter(user => user.role?.role_name === 'Teacher') || []
-  const classes = classesData?.classes || []
+  const classes = classesData?.items || []
 
   if (isLoading) {
     return (
@@ -158,7 +204,27 @@ export function StudentsPage() {
     )
   }
 
-  const students = studentsData || []
+  // Show approval status for teachers
+  if (isTeacher && !isUserApproved) {
+    return (
+      <div className="bg-red-50 border border-red-200 rounded-md p-4">
+        <div className="flex">
+          <XCircle className="h-5 w-5 text-red-400" />
+          <div className="ml-3">
+            <h3 className="text-sm font-medium text-red-800">Account Pending Approval</h3>
+            <p className="mt-1 text-sm text-red-700">
+              Your account is pending approval. Please wait for admin approval before you can view your students.
+            </p>
+            <p className="mt-2 text-sm text-red-600">
+              Contact your administrator to approve your account.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const students = filteredStudents || []
   const totalPages = Math.ceil(students.length / pageSize)
 
   return (
@@ -169,19 +235,25 @@ export function StudentsPage() {
         <div className="flex items-center">
           <GraduationCap className="h-8 w-8 text-purple-600 mr-3" />
             <div>
-          <h1 className="text-2xl font-bold text-gray-900">Student Management</h1>
+          <h1 className="text-2xl font-bold text-gray-900">
+            {isTeacher ? 'My Students' : 'Student Management'}
+          </h1>
               <p className="mt-1 text-gray-600">
-                Manage student accounts and monitor their online activity.
+                {isTeacher 
+                  ? 'View and monitor your students\' online activity.' 
+                  : 'Manage student accounts and monitor their online activity.'}
               </p>
             </div>
           </div>
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-purple-600 hover:bg-purple-700"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Add Student
-          </button>
+          {!isTeacher && (
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-purple-600 hover:bg-purple-700"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Add Student
+            </button>
+          )}
         </div>
       </div>
       
@@ -317,20 +389,24 @@ export function StudentsPage() {
                       >
                         <Eye className="h-4 w-4" />
                       </button>
-                      <button
-                        onClick={() => handleEditStudent(student)}
-                        className="text-purple-600 hover:text-purple-900"
-                        title="Edit Student"
-                      >
-                        <Edit className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteStudent(student.student_id)}
-                        className="text-red-600 hover:text-red-900"
-                        title="Delete Student"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {!isTeacher && (
+                        <>
+                          <button
+                            onClick={() => handleEditStudent(student)}
+                            className="text-purple-600 hover:text-purple-900"
+                            title="Edit Student"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteStudent(student.student_id)}
+                            className="text-red-600 hover:text-red-900"
+                            title="Delete Student"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>

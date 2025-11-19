@@ -172,8 +172,17 @@ class ApprovalService:
         - School Admin (Admin): Can only see approval requests for users in their school
         - Other roles: No special filtering
         """
+        from sqlalchemy.orm import joinedload
+        
         query = self.db.query(ApprovalRequest).filter(
             ApprovalRequest.status == "pending"
+        )
+        
+        # Eagerly load relationships to avoid N+1 queries and serialization issues
+        query = query.options(
+            joinedload(ApprovalRequest.requester),
+            joinedload(ApprovalRequest.reviewer),
+            joinedload(ApprovalRequest.user)
         )
         
         # Role-based access control
@@ -184,7 +193,8 @@ class ApprovalService:
             if user_role == "Admin":
                 if current_user.school_id:
                     # Filter by users in the admin's school
-                    query = query.join(User).filter(User.school_id == current_user.school_id)
+                    # Specify the join condition explicitly since ApprovalRequest has multiple foreign keys to User
+                    query = query.join(User, ApprovalRequest.user_id == User.user_id).filter(User.school_id == current_user.school_id)
                 else:
                     # If admin has no school_id, return empty (shouldn't happen, but safety check)
                     query = query.filter(ApprovalRequest.request_id == -1)  # Return no results
@@ -193,12 +203,22 @@ class ApprovalService:
     
     def get_user_approval_requests(self, user_id: int) -> List[ApprovalRequest]:
         """Get approval requests for a specific user."""
+        from sqlalchemy.orm import joinedload
         return self.db.query(ApprovalRequest).filter(
             ApprovalRequest.user_id == user_id
+        ).options(
+            joinedload(ApprovalRequest.requester),
+            joinedload(ApprovalRequest.reviewer),
+            joinedload(ApprovalRequest.user)
         ).order_by(ApprovalRequest.created_at.desc()).all()
     
     def get_user_requested_approvals(self, user_id: int) -> List[ApprovalRequest]:
         """Get approval requests made by a specific user."""
+        from sqlalchemy.orm import joinedload
         return self.db.query(ApprovalRequest).filter(
             ApprovalRequest.requested_by == user_id
+        ).options(
+            joinedload(ApprovalRequest.requester),
+            joinedload(ApprovalRequest.reviewer),
+            joinedload(ApprovalRequest.user)
         ).order_by(ApprovalRequest.created_at.desc()).all()

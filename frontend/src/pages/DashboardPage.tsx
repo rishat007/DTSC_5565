@@ -202,22 +202,20 @@ export function DashboardPage() {
     enabled: isAdmin, // Only fetch if admin
   })
 
-  const { data: approvals, error: approvalsError } = useQuery({
-    queryKey: ['approvals'],
-    queryFn: () => {
-      console.log('Fetching approvals...')
-      return apiService.getApprovals(1, 5)
-    },
-    enabled: isAdmin, // Only fetch if admin
-  })
-
   // Log errors for debugging
   if (userStatsError) console.error('User stats error:', userStatsError)
   if (classStatsError) console.error('Class stats error:', classStatsError)
   if (toxicTextStatsError) console.error('Toxic text stats error:', toxicTextStatsError)
-  if (approvalsError) console.error('Approvals error:', approvalsError)
 
-  const pendingApprovals = approvals?.filter(approval => approval.status === 'pending').length || 0
+  // Get pending approvals count from user statistics (more efficient than fetching all approvals)
+  const pendingApprovals = userStats?.pending_approvals || 0
+  
+  // Debug logging
+  console.log('Dashboard - User Stats:', userStats)
+  console.log('Dashboard - Pending Approvals Count:', pendingApprovals)
+  console.log('Dashboard - Class Stats:', classStats)
+  console.log('Dashboard - Active Classes:', classStats?.active_classes)
+  console.log('Dashboard - Total Classes:', classStats?.total_classes)
 
   // Chart data processing
   const toxicityData = toxicTextStats?.severity_breakdown ? Object.entries(toxicTextStats.severity_breakdown).map(([severity, count]) => ({
@@ -261,7 +259,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Error Display */}
-      {Boolean(userStatsError || classStatsError || toxicTextStatsError || approvalsError) && (
+      {Boolean(userStatsError || classStatsError || toxicTextStatsError) && (
         <div className="bg-red-50 border border-red-200 rounded-md p-4">
           <div className="flex">
             <div className="ml-3">
@@ -270,7 +268,6 @@ export function DashboardPage() {
                 {userStatsError ? <p>• User Statistics: Error loading data</p> : null}
                 {classStatsError ? <p>• Class Statistics: Error loading data</p> : null}
                 {toxicTextStatsError ? <p>• Toxic Text Statistics: Error loading data</p> : null}
-                {approvalsError ? <p>• Approvals: Error loading data</p> : null}
               </div>
             </div>
           </div>
@@ -322,7 +319,7 @@ export function DashboardPage() {
           />
           <StatCard
             title="Active Classes"
-            value={formatNumber(classStats?.active_classes || 0)}
+            value={formatNumber(classStats?.active_classes ?? classStats?.total_classes ?? 0)}
             icon={<BookOpen className="h-6 w-6" />}
             color="green"
             delay={200}

@@ -68,6 +68,20 @@ export function ToxicTextsPage() {
     queryFn: () => apiService.getClasses(1, 100),
   })
 
+  // Fetch all toxic texts matching current filters for accurate statistics calculation
+  // This ensures statistics match the filtered results, not just the current page
+  // MUST be called before any early returns to follow Rules of Hooks
+  const { data: allToxicTextsData } = useQuery({
+    queryKey: ['toxicTexts', 'all-for-stats', filters],
+    queryFn: () => apiService.getToxicTexts(1, 100, { // Fetch up to 100 for statistics (backend limit)
+      student_id: filters.student_id || undefined,
+      class_id: filters.class_id || undefined,
+      is_resolved: filters.is_resolved || undefined,
+      severity_level: filters.severity_level === 'all' ? undefined : filters.severity_level
+    }),
+    enabled: true, // Always fetch for accurate statistics
+  })
+
   // Resolve toxic text mutation
   const resolveMutation = useMutation({
     mutationFn: ({ toxicId, notes }: { toxicId: number; notes?: string }) => 
@@ -108,7 +122,7 @@ export function ToxicTextsPage() {
   }
 
   const students = studentsData || []
-  const classes = classesData?.classes || []
+  const classes = classesData?.items || []
 
   if (isLoading) {
     return (
@@ -137,8 +151,24 @@ export function ToxicTextsPage() {
   const toxicTexts = toxicTextsData?.items || []
   const totalPages = toxicTextsData?.pages || 1
   const totalCount = toxicTextsData?.total || 0
-  const resolvedCount = toxicTexts.filter(t => t.is_resolved).length
-  const unresolvedCount = totalCount - resolvedCount
+  
+  // Calculate statistics from all matching toxic texts (not just current page)
+  const allToxicTexts = allToxicTextsData?.items || []
+  const resolvedCount = allToxicTexts.filter(t => t.is_resolved).length
+  const unresolvedCount = allToxicTexts.filter(t => !t.is_resolved).length
+  
+  // Use counts from the fetched data (which respects filters)
+  // If we have data, use it; otherwise fallback to API total
+  const displayTotalCount = allToxicTexts.length > 0 ? allToxicTexts.length : totalCount
+  const displayResolvedCount = resolvedCount
+  const displayUnresolvedCount = unresolvedCount
+  
+  // Debug logging
+  console.log('ToxicTextsPage - Filters:', filters)
+  console.log('ToxicTextsPage - Total from API:', totalCount)
+  console.log('ToxicTextsPage - All matching texts:', allToxicTexts.length)
+  console.log('ToxicTextsPage - Resolved:', displayResolvedCount)
+  console.log('ToxicTextsPage - Unresolved:', displayUnresolvedCount)
 
   return (
     <div className="space-y-6">
@@ -177,7 +207,7 @@ export function ToxicTextsPage() {
               <div className="ml-5 w-0 flex-1">
                 <dl>
                   <dt className="text-sm font-medium text-gray-500 truncate">Total Detected</dt>
-                  <dd className="text-lg font-medium text-gray-900">{totalCount}</dd>
+                  <dd className="text-lg font-medium text-gray-900">{displayTotalCount}</dd>
                 </dl>
               </div>
             </div>
@@ -195,7 +225,7 @@ export function ToxicTextsPage() {
               <div className="ml-5 w-0 flex-1">
                 <dl>
                   <dt className="text-sm font-medium text-gray-500 truncate">Unresolved</dt>
-                  <dd className="text-lg font-medium text-gray-900">{unresolvedCount}</dd>
+                  <dd className="text-lg font-medium text-gray-900">{displayUnresolvedCount}</dd>
                 </dl>
               </div>
             </div>
@@ -213,7 +243,7 @@ export function ToxicTextsPage() {
               <div className="ml-5 w-0 flex-1">
                 <dl>
                   <dt className="text-sm font-medium text-gray-500 truncate">Resolved</dt>
-                  <dd className="text-lg font-medium text-gray-900">{resolvedCount}</dd>
+                  <dd className="text-lg font-medium text-gray-900">{displayResolvedCount}</dd>
                 </dl>
               </div>
             </div>
@@ -232,7 +262,7 @@ export function ToxicTextsPage() {
                 <dl>
                   <dt className="text-sm font-medium text-gray-500 truncate">Resolution Rate</dt>
                   <dd className="text-lg font-medium text-gray-900">
-                    {totalCount > 0 ? Math.round((resolvedCount / totalCount) * 100) : 0}%
+                    {displayTotalCount > 0 ? Math.round((displayResolvedCount / displayTotalCount) * 100) : 0}%
                   </dd>
                 </dl>
               </div>
@@ -346,7 +376,7 @@ export function ToxicTextsPage() {
       <div className="bg-white shadow rounded-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-gray-200">
           <h3 className="text-lg font-medium text-gray-900">
-            Toxic Text Incidents ({totalCount})
+            Toxic Text Incidents ({displayTotalCount})
           </h3>
         </div>
         

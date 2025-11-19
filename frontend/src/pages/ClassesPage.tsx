@@ -33,6 +33,10 @@ interface ClassFilters {
 
 export function ClassesPage() {
   const { user } = useAuth()
+  const userRole = user?.role?.role_name
+  const isTeacher = userRole === 'Teacher'
+  const isAdmin = userRole === 'Super Admin' || userRole === 'Admin'
+  
   const [filters, setFilters] = useState<ClassFilters>({
     search: '',
     subject: '',
@@ -66,6 +70,9 @@ export function ClassesPage() {
     return () => clearTimeout(timer)
   }, [filters])
 
+  // Check if user is approved (required for teachers)
+  const isUserApproved = user?.is_approved !== false
+  
   // Fetch classes with filters
   const { data: classesData, isLoading, error } = useQuery({
     queryKey: ['classes', page, pageSize, debouncedFilters],
@@ -80,6 +87,7 @@ export function ClassesPage() {
         debouncedFilters.is_active
       )
     },
+    enabled: isUserApproved, // Only fetch if user is approved
     staleTime: 30000, // Consider data fresh for 30 seconds
     refetchOnWindowFocus: false, // Don't refetch when window gains focus
     refetchOnMount: false, // Don't refetch on component mount if data exists
@@ -229,7 +237,27 @@ export function ClassesPage() {
               You need to be logged in to view classes. Please login with admin credentials.
             </p>
             <p className="mt-1 text-sm text-yellow-600">
-              Admin: admin@example.com / admin123
+              Admin: admin@lhs001.edu / Admin123!
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Show approval status for teachers
+  if (isTeacher && !isUserApproved) {
+    return (
+      <div className="bg-red-50 border border-red-200 rounded-md p-4">
+        <div className="flex">
+          <XCircle className="h-5 w-5 text-red-400" />
+          <div className="ml-3">
+            <h3 className="text-sm font-medium text-red-800">Account Pending Approval</h3>
+            <p className="mt-1 text-sm text-red-700">
+              Your account is pending approval. Please wait for admin approval before you can view your classes.
+            </p>
+            <p className="mt-2 text-sm text-red-600">
+              Contact your administrator to approve your account.
             </p>
           </div>
         </div>
@@ -261,7 +289,7 @@ export function ClassesPage() {
     )
   }
 
-  const classes = classesData?.classes || []
+  const classes = classesData?.items || []
   const totalPages = classesData?.pages || 1
 
   return (
@@ -272,19 +300,25 @@ export function ClassesPage() {
         <div className="flex items-center">
           <BookOpen className="h-8 w-8 text-green-600 mr-3" />
             <div>
-          <h1 className="text-2xl font-bold text-gray-900">Class Management</h1>
+          <h1 className="text-2xl font-bold text-gray-900">
+            {isTeacher ? 'My Classes' : 'Class Management'}
+          </h1>
               <p className="mt-1 text-gray-600">
-                Create and manage classes, assign teachers and students.
+                {isTeacher 
+                  ? 'View your assigned classes and their students.' 
+                  : 'Create and manage classes, assign teachers and students.'}
               </p>
             </div>
           </div>
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Add Class
-          </button>
+          {!isTeacher && (
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Add Class
+            </button>
+          )}
         </div>
       </div>
       
@@ -374,27 +408,31 @@ export function ClassesPage() {
                   </div>
                 </div>
                 <div className="flex items-center space-x-2">
-                  <button
-                    onClick={() => handleViewDetails(classObj)}
-                    className="text-blue-600 hover:text-blue-900"
-                    title="View Details"
-                  >
-                    <Eye className="h-4 w-4" />
-                  </button>
-                  <button
-                    onClick={() => handleEditClass(classObj)}
-                    className="text-green-600 hover:text-green-900"
-                    title="Edit Class"
-                  >
-                    <Edit className="h-4 w-4" />
-                  </button>
-                  <button
-                    onClick={() => handleDeleteClass(classObj.class_id)}
-                    className="text-red-600 hover:text-red-900"
-                    title="Delete Class"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                      <button
+                        onClick={() => handleViewDetails(classObj)}
+                        className="text-blue-600 hover:text-blue-900"
+                        title="View Details"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                      {!isTeacher && (
+                        <>
+                          <button
+                            onClick={() => handleEditClass(classObj)}
+                            className="text-green-600 hover:text-green-900"
+                            title="Edit Class"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteClass(classObj.class_id)}
+                            className="text-red-600 hover:text-red-900"
+                            title="Delete Class"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
                 </div>
               </div>
 

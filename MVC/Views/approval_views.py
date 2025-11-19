@@ -20,6 +20,19 @@ class ApprovalRequestCreate(ApprovalRequestBase):
     pass
 
 
+# Simple user info for approval relationships
+class ApprovalUserInfo(BaseModel):
+    user_id: int
+    username: str
+    email: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    is_approved: bool
+    
+    class Config:
+        from_attributes = True
+
+
 class ApprovalRequestResponse(ApprovalRequestBase):
     request_id: int
     status: str
@@ -27,6 +40,11 @@ class ApprovalRequestResponse(ApprovalRequestBase):
     reviewed_by: Optional[int] = None
     created_at: datetime
     reviewed_at: Optional[datetime] = None
+    # Relationship fields
+    requester: Optional[ApprovalUserInfo] = None
+    reviewer: Optional[ApprovalUserInfo] = None
+    user: Optional[ApprovalUserInfo] = None  # target_user
+    target_user: Optional[ApprovalUserInfo] = None  # alias for user
 
     class Config:
         from_attributes = True

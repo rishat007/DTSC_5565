@@ -35,10 +35,34 @@ class ErrorBoundary extends React.Component {
 
   render() {
     if (this.state.hasError) {
+      // Safely extract error message from various error formats
+      let errorMessage = 'An unknown error occurred'
+      
+      if (this.state.error) {
+        if (typeof this.state.error === 'string') {
+          errorMessage = this.state.error
+        } else if (this.state.error.message) {
+          errorMessage = this.state.error.message
+        } else if (this.state.error.msg) {
+          errorMessage = this.state.error.msg
+        } else if (Array.isArray(this.state.error)) {
+          errorMessage = this.state.error.map((err: any) => 
+            typeof err === 'object' && 'msg' in err ? err.msg : String(err)
+          ).join(', ')
+        } else {
+          // For Pydantic validation errors or other objects, stringify safely
+          try {
+            errorMessage = JSON.stringify(this.state.error, null, 2)
+          } catch {
+            errorMessage = String(this.state.error)
+          }
+        }
+      }
+      
       return (
         <div style={{ padding: '20px', backgroundColor: 'red', color: 'white', minHeight: '100vh' }}>
           <h1>Something went wrong!</h1>
-          <p>Error: {this.state.error?.message}</p>
+          <p>Error: {errorMessage}</p>
           <button onClick={() => window.location.reload()}>Reload Page</button>
         </div>
       )

@@ -3,9 +3,9 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from database import get_db
-from MVC.Models.user_models import User
+from MVC.Models.user_models import User, ApprovalRequest
 from MVC.Views.approval_views import (
-    ApprovalRequestResponse, ApprovalRequestUpdate
+    ApprovalRequestResponse, ApprovalRequestUpdate, ApprovalUserInfo
 )
 from MVC.Views.user_views import MessageResponse
 from MVC.Views.statistics_views import UserStatisticsResponse
@@ -15,6 +15,33 @@ from MVC.Services.audit_service import AuditService
 from MVC.Utils.auth_utils import get_current_admin_user, get_current_approved_user
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
+
+
+def convert_approval_to_response(req: ApprovalRequest) -> ApprovalRequestResponse:
+    """Convert ApprovalRequest ORM object to ApprovalRequestResponse with relationships."""
+    response_dict = {
+        "request_id": req.request_id,
+        "user_id": req.user_id,
+        "requested_action": req.requested_action,
+        "details": req.details,
+        "status": req.status,
+        "requested_by": req.requested_by,
+        "reviewed_by": req.reviewed_by,
+        "created_at": req.created_at,
+        "reviewed_at": req.reviewed_at,
+    }
+    
+    # Add relationship data if available (using Pydantic v2 model_validate)
+    if req.requester:
+        response_dict["requester"] = ApprovalUserInfo.model_validate(req.requester)
+    if req.reviewer:
+        response_dict["reviewer"] = ApprovalUserInfo.model_validate(req.reviewer)
+    if req.user:
+        user_info = ApprovalUserInfo.model_validate(req.user)
+        response_dict["user"] = user_info
+        response_dict["target_user"] = user_info  # Alias for frontend compatibility
+    
+    return ApprovalRequestResponse(**response_dict)
 
 
 @router.post("/{request_id}/approve-simple", response_model=MessageResponse)
@@ -79,9 +106,20 @@ async def get_pending_approval_requests(
     - Super Admin: Can see all approval requests
     - School Admin (Admin): Can only see approval requests for users in their school
     """
-    approval_service = ApprovalService(db)
-    requests = approval_service.get_pending_approvals(skip=skip, limit=limit, current_user=current_user)
-    return [ApprovalRequestResponse.from_orm(req) for req in requests]
+    try:
+        approval_service = ApprovalService(db)
+        requests = approval_service.get_pending_approvals(skip=skip, limit=limit, current_user=current_user)
+        
+        # Convert to response models with relationships
+        return [convert_approval_to_response(req) for req in requests]
+    except Exception as e:
+        import traceback
+        print(f"ERROR in get_pending_approval_requests: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching approval requests: {str(e)}"
+        )
 
 
 @router.post("/{request_id}/approve", response_model=MessageResponse)
@@ -213,7 +251,7 @@ async def get_my_approval_requests(
     """Get approval requests made by the current user."""
     approval_service = ApprovalService(db)
     requests = approval_service.get_user_requested_approvals(current_user.user_id)
-    return [ApprovalRequestResponse.from_orm(req) for req in requests]
+    return [convert_approval_to_response(req) for req in requests]
 
 
 @router.get("/user/{user_id}/requests", response_model=List[ApprovalRequestResponse])
@@ -244,4 +282,4 @@ async def get_user_approval_requests(
         )
     
     requests = approval_service.get_user_approval_requests(user_id)
-    return [ApprovalRequestResponse.from_orm(req) for req in requests]
+    return [convert_approval_to_response(req) for req in requests]

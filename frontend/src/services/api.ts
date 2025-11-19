@@ -35,6 +35,17 @@ import {
 class ApiService {
   private api: AxiosInstance
 
+  // Helper function to ensure integer parameters are numbers
+  private ensureInt(value: any, defaultValue: number): number {
+    if (value === null || value === undefined) return defaultValue
+    if (typeof value === 'number') return value
+    if (typeof value === 'string') {
+      const parsed = parseInt(value, 10)
+      return isNaN(parsed) ? defaultValue : parsed
+    }
+    return defaultValue
+  }
+
   constructor() {
     this.api = axios.create({
       baseURL: '/api',
@@ -44,7 +55,7 @@ class ApiService {
       },
     })
 
-    // Request interceptor to add auth token
+    // Request interceptor to add auth token and handle FormData
     this.api.interceptors.request.use(
       (config) => {
         const token = localStorage.getItem('token')
@@ -59,6 +70,16 @@ class ApiService {
           }
           config.headers.Authorization = `Bearer ${token}`
         }
+        
+        // If data is FormData, remove Content-Type header to let browser set it with boundary
+        if (config.data instanceof FormData) {
+          if (config.headers) {
+            delete config.headers['Content-Type']
+            // Also try common header name variations
+            delete (config.headers as any)['content-type']
+          }
+        }
+        
         return config
       },
       (error) => {
@@ -147,7 +168,10 @@ class ApiService {
 
   // User endpoints
   async getUsers(page = 1, size = 10, search = '', role = '', is_approved: boolean | null = null): Promise<PaginatedResponse<User>> {
-    const params: any = { page, size }
+    // Ensure page and size are numbers
+    const pageNum = this.ensureInt(page, 1)
+    const sizeNum = this.ensureInt(size, 10)
+    const params: any = { page: pageNum, size: sizeNum }
     
     if (search) params.search = search
     if (role) params.role = role
@@ -172,8 +196,28 @@ class ApiService {
   }
 
   async getCurrentUserProfile(): Promise<User> {
-    const response: AxiosResponse<User> = await this.api.get('/users/me/profile')
-    return response.data
+    try {
+      const response: AxiosResponse<User> = await this.api.get('/users/me/profile')
+      // Ensure we return a valid User object, not an error object
+      if (response.data && typeof response.data === 'object' && 'user_id' in response.data) {
+        return response.data
+      }
+      throw new Error('Invalid user data received')
+    } catch (error: any) {
+      // If we get a validation error, extract the message
+      if (error.response?.data?.detail) {
+        const detail = error.response.data.detail
+        if (Array.isArray(detail)) {
+          const messages = detail.map((err: any) => 
+            typeof err === 'object' && 'msg' in err ? err.msg : String(err)
+          ).join(', ')
+          throw new Error(messages)
+        } else if (typeof detail === 'string') {
+          throw new Error(detail)
+        }
+      }
+      throw error
+    }
   }
 
   async createUser(userData: UserCreate): Promise<User> {
@@ -204,7 +248,10 @@ class ApiService {
 
   // Class endpoints
   async getClasses(page = 1, size = 10, search = '', subject = '', grade_level = '', is_active: boolean | null = null): Promise<PaginatedResponse<Class>> {
-    const params: any = { page, size }
+    // Ensure page and size are numbers
+    const pageNum = this.ensureInt(page, 1)
+    const sizeNum = this.ensureInt(size, 10)
+    const params: any = { page: pageNum, size: sizeNum }
     
     if (search) params.search = search
     if (subject) params.subject = subject
@@ -216,24 +263,41 @@ class ApiService {
     const userRole = user?.role?.role_name
     
     let endpoint = '/classes/'
+    let useTeacherEndpoint = false
     if (userRole === 'Teacher') {
-      endpoint = '/classes/teacher/my-classes'
+      endpoint = '/teacher/classes'
+      useTeacherEndpoint = true
     }
     
     console.log('API Service - User role:', userRole)
     console.log('API Service - Using endpoint:', endpoint)
     console.log('API Service - Params:', params)
     
-    const response: AxiosResponse<any> = await this.api.get(endpoint, { params })
+    const response: AxiosResponse<any> = await this.api.get(endpoint, { 
+      params: useTeacherEndpoint ? {} : params 
+    })
     console.log('API Service - Response:', response.data)
     
     // Transform backend response to match frontend expectations
     const backendData = response.data
+    
+    // Handle teacher endpoint response (returns array directly)
+    if (useTeacherEndpoint && Array.isArray(backendData)) {
+      return {
+        items: backendData,
+        total: backendData.length,
+        page: 1,
+        size: backendData.length,
+        pages: 1
+      }
+    }
+    
+    // Handle admin endpoint response (paginated)
     return {
-      classes: backendData.classes || [],
+      items: backendData.classes || backendData.items || [],
       total: backendData.total || 0,
-      page: backendData.page || page,
-      size: backendData.size || size,
+      page: backendData.page || pageNum,
+      size: backendData.size || sizeNum,
       pages: backendData.pages || 1
     }
   }
@@ -295,17 +359,63 @@ class ApiService {
   }
 
   async getTeacherToxicTexts(limit = 100): Promise<ToxicText[]> {
+    // Ensure limit is always a number to avoid FastAPI validation errors
+    const limitNum = typeof limit === 'string' ? parseInt(limit, 10) : Number(limit)
     const response: AxiosResponse<ToxicText[]> = await this.api.get('/toxic-texts/teacher', {
-      params: { limit }
+      params: { limit: limitNum || 100 }
     })
     return response.data
   }
 
   // Student endpoints
   async getStudents(page = 1, size = 10): Promise<Student[]> {
-    const response: AxiosResponse<Student[]> = await this.api.get('/students/', {
-      params: { page, size }
+    // Ensure page and size are numbers
+    const pageNum = this.ensureInt(page, 1)
+    const sizeNum = this.ensureInt(size, 10)
+    
+    // Check user role to determine which endpoint to use
+    const user = JSON.parse(localStorage.getItem('user') || '{}')
+    const userRole = user?.role?.role_name
+    
+    let endpoint = '/students/'
+    if (userRole === 'Teacher') {
+      endpoint = '/teacher/students'
+    }
+    
+    const response: AxiosResponse<any> = await this.api.get(endpoint, {
+      params: userRole === 'Teacher' ? {} : { page: pageNum, size: sizeNum }
     })
+    
+    // Transform teacher students response to match Student type
+    if (userRole === 'Teacher' && Array.isArray(response.data)) {
+      // Remove duplicates by student_id (students can be in multiple classes)
+      const uniqueStudentsMap = new Map<number, any>()
+      
+      response.data.forEach((teacherStudent: any) => {
+        const studentId = teacherStudent.student_id
+        if (!uniqueStudentsMap.has(studentId)) {
+          // Transform TeacherClassStudentResponse to Student format
+          uniqueStudentsMap.set(studentId, {
+            student_id: studentId,
+            grade_level: teacherStudent.grade_level,
+            parent_id: null, // Not available in teacher response
+            teacher_id: null, // Not available in teacher response
+            class_id: teacherStudent.class_info?.class_id || null,
+            additional_info: null,
+            user: {
+              user_id: studentId,
+              username: teacherStudent.username,
+              email: teacherStudent.email,
+              is_approved: true // Assume approved if in classes
+            },
+            class_info: teacherStudent.class_info || null
+          })
+        }
+      })
+      
+      return Array.from(uniqueStudentsMap.values())
+    }
+    
     return response.data
   }
 
@@ -351,8 +461,17 @@ class ApiService {
     is_resolved?: boolean
     severity_level?: string
   }): Promise<PaginatedResponse<ToxicText>> {
+    // Ensure page and size are numbers
+    const pageNum = this.ensureInt(page, 1)
+    const sizeNum = this.ensureInt(size, 10)
+    // Ensure filter IDs are numbers if provided
+    const cleanFilters = filters ? {
+      ...filters,
+      student_id: filters.student_id !== undefined ? this.ensureInt(filters.student_id, 0) : undefined,
+      class_id: filters.class_id !== undefined ? this.ensureInt(filters.class_id, 0) : undefined,
+    } : {}
     const response: AxiosResponse<PaginatedResponse<ToxicText>> = await this.api.get('/toxic-texts/', {
-      params: { page, size, ...filters }
+      params: { page: pageNum, size: sizeNum, ...cleanFilters }
     })
     return response.data
   }
@@ -407,20 +526,68 @@ class ApiService {
 
   // Approval endpoints
   async getApprovals(page = 1, size = 10): Promise<ApprovalRequest[]> {
-    const response: AxiosResponse<ApprovalRequest[]> = await this.api.get('/approvals/pending', {
-      params: { skip: (page - 1) * size, limit: size }
+    // Ensure page and size are numbers
+    const pageNum = this.ensureInt(page, 1)
+    const sizeNum = this.ensureInt(size, 10)
+    const response: AxiosResponse<any[]> = await this.api.get('/approvals/pending', {
+      params: { skip: (pageNum - 1) * sizeNum, limit: sizeNum }
     })
-    return response.data
+    
+    // Transform backend response to match frontend type
+    return response.data.map((item: any) => ({
+      request_id: item.request_id,
+      request_type: item.requested_action || 'create', // Backend uses requested_action
+      target_user_id: item.user_id, // Backend uses user_id
+      requested_by: item.requested_by,
+      requested_at: item.created_at || new Date().toISOString(), // Backend uses created_at
+      reviewed_by: item.reviewed_by,
+      reviewed_at: item.reviewed_at,
+      status: item.status || 'pending',
+      details: item.details,
+      requester: item.requester,
+      reviewer: item.reviewer,
+      target_user: item.user || item.target_user
+    }))
   }
 
   async getApproval(approvalId: number): Promise<ApprovalRequest> {
-    const response: AxiosResponse<ApprovalRequest> = await this.api.get(`/approvals/${approvalId}`)
-    return response.data
+    const response: AxiosResponse<any> = await this.api.get(`/approvals/${approvalId}`)
+    const item = response.data
+    // Transform backend response to match frontend type
+    return {
+      request_id: item.request_id,
+      request_type: item.requested_action || 'create',
+      target_user_id: item.user_id,
+      requested_by: item.requested_by,
+      requested_at: item.created_at || new Date().toISOString(),
+      reviewed_by: item.reviewed_by,
+      reviewed_at: item.reviewed_at,
+      status: item.status || 'pending',
+      details: item.details,
+      requester: item.requester,
+      reviewer: item.reviewer,
+      target_user: item.user || item.target_user
+    }
   }
 
   async updateApproval(approvalId: number, approvalData: ApprovalUpdate): Promise<ApprovalRequest> {
-    const response: AxiosResponse<ApprovalRequest> = await this.api.put(`/approvals/${approvalId}`, approvalData)
-    return response.data
+    const response: AxiosResponse<any> = await this.api.put(`/approvals/${approvalId}`, approvalData)
+    const item = response.data
+    // Transform backend response to match frontend type
+    return {
+      request_id: item.request_id,
+      request_type: item.requested_action || 'create',
+      target_user_id: item.user_id,
+      requested_by: item.requested_by,
+      requested_at: item.created_at || new Date().toISOString(),
+      reviewed_by: item.reviewed_by,
+      reviewed_at: item.reviewed_at,
+      status: item.status || 'pending',
+      details: item.details,
+      requester: item.requester,
+      reviewer: item.reviewer,
+      target_user: item.user || item.target_user
+    }
   }
 
   async deleteApproval(approvalId: number): Promise<MessageResponse> {
@@ -431,12 +598,12 @@ class ApiService {
   // Profile picture endpoints
   async uploadProfilePicture(file: File): Promise<MessageResponse> {
     const formData = new FormData()
-    formData.append('file', file)
+    formData.append('file', file, file.name) // Include filename for better compatibility
     
+    // The request interceptor will automatically remove Content-Type for FormData
+    // Axios/browser will set multipart/form-data with boundary automatically
     const response: AxiosResponse<MessageResponse> = await this.api.post('/profile/profile-picture', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
+      timeout: 30000, // Increase timeout for file uploads
     })
     return response.data
   }
@@ -450,8 +617,10 @@ class ApiService {
 
   // Notification endpoints
   async getNotifications(unreadOnly = false, limit = 50): Promise<NotificationListResponse> {
+    // Ensure limit is a number
+    const limitNum = this.ensureInt(limit, 50)
     const response: AxiosResponse<NotificationListResponse> = await this.api.get('/notifications/', {
-      params: { unread_only: unreadOnly, limit }
+      params: { unread_only: unreadOnly, limit: limitNum }
     })
     return response.data
   }
@@ -473,7 +642,10 @@ class ApiService {
 
   // School endpoints
   async getSchools(page = 1, size = 10, search = '', is_active: boolean | null = null): Promise<SchoolListResponse> {
-    const params: any = { page, size }
+    // Ensure page and size are numbers
+    const pageNum = this.ensureInt(page, 1)
+    const sizeNum = this.ensureInt(size, 10)
+    const params: any = { page: pageNum, size: sizeNum }
     
     if (search) params.search = search
     if (is_active !== null) params.is_active = is_active

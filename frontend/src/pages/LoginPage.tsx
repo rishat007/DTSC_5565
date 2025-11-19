@@ -132,16 +132,19 @@ export function LoginPage() {
             </p>
             <div className="text-sm text-gray-600 space-y-1">
               <p>
-                <span className="font-medium">Super Admin:</span> superadmin@safetext.com / SuperAdmin123!
+                <span className="font-medium">Super Admin:</span> superadmin@safetext.edu / SuperAdmin123!
               </p>
               <p>
-                <span className="font-medium">Admin:</span> admin@lhs.edu / Admin123!
+                <span className="font-medium">Admin:</span> admin@lhs001.edu / Admin123!
               </p>
               <p>
-                <span className="font-medium">Teacher:</span> teacher1@school.edu / TeacherPass123
+                <span className="font-medium">Teacher:</span> teacher1@lhs001.edu / Teacher123!
               </p>
               <p>
-                <span className="font-medium">Student:</span> student1@school.edu / StudentPass123
+                <span className="font-medium">Parent:</span> parent1@lhs001.edu / Parent123!
+              </p>
+              <p>
+                <span className="font-medium">Student:</span> student1@lhs001.edu / Student123!
               </p>
             </div>
           </div>

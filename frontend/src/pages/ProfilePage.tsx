@@ -45,15 +45,17 @@ export function ProfilePage() {
   const queryClient = useQueryClient()
 
   // Fetch current user data
-  const { data: currentUser, isLoading } = useQuery({
+  const { data: currentUser, isLoading, error: profileError } = useQuery({
     queryKey: ['currentUser', user?.user_id],
     queryFn: () => apiService.getCurrentUserProfile(),
-    enabled: !!user?.user_id
+    enabled: !!user?.user_id,
+    retry: 1
   })
 
   // Initialize form data when user data loads
   useEffect(() => {
-    if (currentUser) {
+    // Validate that currentUser is a valid User object, not an error object
+    if (currentUser && typeof currentUser === 'object' && 'user_id' in currentUser && !('type' in currentUser && 'loc' in currentUser && 'msg' in currentUser)) {
       console.log('Current user data:', currentUser)
       console.log('Profile picture:', currentUser.profile_picture)
       setFormData({
@@ -83,7 +85,7 @@ export function ProfilePage() {
 
   // Change password mutation
   const changePasswordMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (data: { current_password: string; new_password: string }) => {
       // This would need to be implemented in the backend
       return Promise.resolve()
     },
@@ -100,7 +102,33 @@ export function ProfilePage() {
 
   // Upload profile picture mutation
   const uploadProfilePictureMutation = useMutation({
-    mutationFn: (file: File) => apiService.uploadProfilePicture(file),
+    mutationFn: async (file: File) => {
+      try {
+        return await apiService.uploadProfilePicture(file)
+      } catch (error: any) {
+        // Extract error message safely to prevent rendering error objects
+        let errorMessage = 'Failed to upload profile picture'
+        
+        if (error?.response?.data) {
+          const data = error.response.data
+          if (typeof data.detail === 'string') {
+            errorMessage = data.detail
+          } else if (Array.isArray(data.detail)) {
+            // Handle Pydantic validation errors array
+            errorMessage = data.detail.map((err: any) => 
+              typeof err === 'object' && 'msg' in err ? err.msg : String(err)
+            ).join(', ')
+          } else if (typeof data.message === 'string') {
+            errorMessage = data.message
+          }
+        } else if (error?.message) {
+          errorMessage = error.message
+        }
+        
+        // Throw a new Error with just the message string
+        throw new Error(errorMessage)
+      }
+    },
     onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ['currentUser'] })
       setSelectedFile(null)
@@ -113,7 +141,9 @@ export function ProfilePage() {
     },
     onError: (error: any) => {
       console.error('Upload profile picture error:', error)
-      toast.error('Failed to upload profile picture')
+      // Error is now guaranteed to be an Error object with a message string
+      const errorMessage = error?.message || 'Failed to upload profile picture'
+      toast.error(errorMessage)
     }
   })
 
@@ -163,7 +193,8 @@ export function ProfilePage() {
   }
 
   const handleCancelEdit = () => {
-    if (currentUser) {
+    // Validate that currentUser is a valid User object
+    if (currentUser && typeof currentUser === 'object' && 'user_id' in currentUser && !('type' in currentUser && 'loc' in currentUser && 'msg' in currentUser)) {
       setFormData({
         username: currentUser.username || '',
         email: currentUser.email || '',
@@ -198,8 +229,49 @@ export function ProfilePage() {
   }
 
   const handleUploadProfilePicture = () => {
-    if (selectedFile) {
-      uploadProfilePictureMutation.mutate(selectedFile)
+    if (!selectedFile) {
+      toast.error('Please select a file first')
+      return
+    }
+    
+    try {
+      uploadProfilePictureMutation.mutate(selectedFile, {
+        onError: (error: any) => {
+          // Extract error message safely
+          let errorMessage = 'Failed to upload profile picture'
+          
+          if (error?.response?.data) {
+            const data = error.response.data
+            if (typeof data.detail === 'string') {
+              errorMessage = data.detail
+            } else if (Array.isArray(data.detail)) {
+              // Handle Pydantic validation errors array
+              errorMessage = data.detail.map((err: any) => {
+                if (typeof err === 'object' && 'msg' in err) {
+                  const field = err.loc ? err.loc.join('.') : 'field'
+                  return `${field}: ${err.msg}`
+                }
+                return String(err)
+              }).join(', ')
+            } else if (typeof data.message === 'string') {
+              errorMessage = data.message
+            }
+          } else if (error?.message) {
+            errorMessage = error.message
+          }
+          
+          // Ensure we only show string messages
+          if (typeof errorMessage === 'string') {
+            toast.error(errorMessage)
+          } else {
+            toast.error('Failed to upload profile picture')
+          }
+        }
+      })
+    } catch (error: any) {
+      // Catch any synchronous errors
+      const errorMessage = error?.message || 'Failed to upload profile picture'
+      toast.error(errorMessage)
     }
   }
 
@@ -211,6 +283,61 @@ export function ProfilePage() {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
+      </div>
+    )
+  }
+
+  // Check if currentUser is actually an error object (Pydantic validation error)
+  const isErrorObject = currentUser && typeof currentUser === 'object' && 'type' in currentUser && 'loc' in currentUser && 'msg' in currentUser
+
+  if (profileError || isErrorObject) {
+    // Safely extract error message
+    let errorMessage = 'Failed to load profile'
+    
+    if (isErrorObject) {
+      // Handle Pydantic validation error object
+      errorMessage = (currentUser as any).msg || 'Validation error occurred'
+    } else if (profileError) {
+      if (profileError && typeof profileError === 'object') {
+        if ('message' in profileError && typeof profileError.message === 'string') {
+          errorMessage = profileError.message
+        } else if ('detail' in profileError) {
+          const detail = profileError.detail
+          if (typeof detail === 'string') {
+            errorMessage = detail
+          } else if (Array.isArray(detail)) {
+            errorMessage = detail.map((err: any) => 
+              typeof err === 'object' && 'msg' in err ? err.msg : String(err)
+            ).join(', ')
+          }
+        }
+      } else if (typeof profileError === 'string') {
+        errorMessage = profileError
+      }
+    }
+
+    return (
+      <div className="bg-red-50 border border-red-200 rounded-md p-4">
+        <div className="flex">
+          <div className="ml-3">
+            <h3 className="text-sm font-medium text-red-800">Error loading profile</h3>
+            <p className="mt-1 text-sm text-red-700">{errorMessage}</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Ensure currentUser is valid before rendering
+  if (!currentUser || typeof currentUser !== 'object' || !('user_id' in currentUser)) {
+    return (
+      <div className="bg-yellow-50 border border-yellow-200 rounded-md p-4">
+        <div className="flex">
+          <div className="ml-3">
+            <h3 className="text-sm font-medium text-yellow-800">No user data available</h3>
+            <p className="mt-1 text-sm text-yellow-700">Please refresh the page or log in again.</p>
+          </div>
+        </div>
       </div>
     )
   }
@@ -499,6 +626,13 @@ export function ProfilePage() {
                       <p className="text-sm text-gray-600 text-center">
                         Selected: {selectedFile.name}
                       </p>
+                      {uploadProfilePictureMutation.isError && (
+                        <p className="text-sm text-red-600 text-center">
+                          {typeof uploadProfilePictureMutation.error === 'object' && uploadProfilePictureMutation.error?.message 
+                            ? uploadProfilePictureMutation.error.message 
+                            : 'Upload failed. Please try again.'}
+                        </p>
+                      )}
                       <div className="flex space-x-2">
                         <button
                           onClick={handleUploadProfilePicture}

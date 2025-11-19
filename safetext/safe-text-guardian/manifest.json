@@ -20,7 +20,7 @@
   "icons": { "128": "assets/icon128.png" },
 
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' http://127.0.0.1:8000 http://localhost:8000 http://127.0.0.1:8001 http://localhost:8001 https://tfhub.dev https://storage.googleapis.com https://*.googleapis.com"
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' http://127.0.0.1:8000 http://localhost:8000 http://127.0.0.1:8001 http://localhost:8001"
   },
   "web_accessible_resources": [
     {
