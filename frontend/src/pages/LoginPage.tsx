@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Navigate, useLocation, Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -810,6 +810,13 @@ export function LoginPage() {
               </p>
             </div>
           </div>
+
+        <div className="text-center text-sm text-slate-600">
+          <span>Need an account? </span>
+          <Link to="/register" className="font-semibold text-purple-600 hover:text-purple-500">
+            Request access
+          </Link>
+        </div>
         </form>
       </div>
     </div>

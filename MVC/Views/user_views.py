@@ -1,6 +1,7 @@
 from pydantic import BaseModel, validator
 from typing import Optional, List
 from datetime import datetime
+from typing import Literal
 
 # For EmailStr, we'll use a simple string with email validation
 try:
@@ -28,6 +29,10 @@ class UserBase(BaseModel):
 # Schema for creating a user
 class UserCreate(UserBase):
     password: str
+    school_id: Optional[int] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    phone: Optional[str] = None
 
     @validator('password')
     def password_must_be_strong(cls, v):
@@ -129,3 +134,30 @@ class TokenResponse(BaseModel):
 class MessageResponse(BaseModel):
     message: str
     success: bool = True
+
+
+class RegistrationRequest(BaseModel):
+    email: EmailStr
+    username: str
+    password: str
+    role: Literal["Admin", "Teacher"]
+    school_name: Optional[str] = None
+    school_code: Optional[str] = None
+    school_address: Optional[str] = None
+    school_phone: Optional[str] = None
+    school_email: Optional[EmailStr] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    phone: Optional[str] = None
+
+    @validator('username')
+    def validate_username(cls, v):
+        if len(v.strip()) < 3:
+            raise ValueError('Username must be at least 3 characters long')
+        return v.strip()
+
+    @validator('school_code')
+    def normalize_school_code(cls, v):
+        if v:
+            return v.strip().upper()
+        return v

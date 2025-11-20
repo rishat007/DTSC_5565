@@ -157,6 +157,27 @@ def create_schools(super_admin_id):
                 "address": "456 Learning St, Springfield, IL 62702",
                 "phone": "(217) 555-0200",
                 "email": "info@rooseveltms.edu"
+            },
+            {
+                "school_name": "Central STEM Academy",
+                "school_code": "CSA003",
+                "address": "789 Innovation Blvd, Springfield, IL 62703",
+                "phone": "(217) 555-0300",
+                "email": "hello@centralstem.edu"
+            },
+            {
+                "school_name": "Green Valley Elementary",
+                "school_code": "GVE004",
+                "address": "321 Park Lane, Springfield, IL 62704",
+                "phone": "(217) 555-0400",
+                "email": "contact@greenvalleyelem.edu"
+            },
+            {
+                "school_name": "Maple Ridge Charter School",
+                "school_code": "MRC005",
+                "address": "987 Oak Street, Springfield, IL 62705",
+                "phone": "(217) 555-0500",
+                "email": "info@mapleridgecharter.edu"
             }
         ]
         
@@ -165,7 +186,7 @@ def create_schools(super_admin_id):
             school = School(
                 **school_data,
                 created_by=super_admin_id,
-                is_active=True
+                is_active=random.choice([True, True, True, False])
             )
             db.add(school)
             schools.append(school)
@@ -227,11 +248,19 @@ def create_teachers(schools, admin_ids):
             {"first_name": "Sarah", "last_name": "Johnson", "subject": "Science"},
             {"first_name": "Michael", "last_name": "Williams", "subject": "English"},
             {"first_name": "Emily", "last_name": "Brown", "subject": "History"},
+            {"first_name": "Daniel", "last_name": "Martinez", "subject": "Physics"},
+            {"first_name": "Olivia", "last_name": "Lopez", "subject": "Chemistry"},
+            {"first_name": "Noah", "last_name": "Garcia", "subject": "Biology"},
+            {"first_name": "Sophia", "last_name": "Hernandez", "subject": "Computer Science"},
+            {"first_name": "Liam", "last_name": "Rodriguez", "subject": "Art"},
+            {"first_name": "Ava", "last_name": "Gonzalez", "subject": "Physical Education"},
         ]
         
         teachers = []
         for i, school in enumerate(schools):
-            for j, teacher_data in enumerate(teachers_data[:2] if i == 0 else teachers_data[2:]):  # 2 teachers per school
+            start_idx = i * 2
+            school_teachers = teachers_data[start_idx:start_idx + 2] or teachers_data[start_idx:]
+            for j, teacher_data in enumerate(school_teachers):
                 teacher = User(
                     username=f"teacher{j+1}_{school.school_code.lower()}",
                     email=f"teacher{j+1}@{school.school_code.lower()}.edu",
@@ -269,11 +298,19 @@ def create_parents(schools, admin_ids):
             {"first_name": "Jennifer", "last_name": "Miller"},
             {"first_name": "David", "last_name": "Wilson"},
             {"first_name": "Lisa", "last_name": "Moore"},
+            {"first_name": "Anthony", "last_name": "Thomas"},
+            {"first_name": "Maria", "last_name": "Martinez"},
+            {"first_name": "Christopher", "last_name": "Lee"},
+            {"first_name": "Patricia", "last_name": "Anderson"},
+            {"first_name": "Matthew", "last_name": "Taylor"},
+            {"first_name": "Elizabeth", "last_name": "White"},
         ]
         
         parents = []
         for i, school in enumerate(schools):
-            for j, parent_data in enumerate(parents_data[:2] if i == 0 else parents_data[2:]):  # 2 parents per school
+            start_idx = i * 2
+            school_parents = parents_data[start_idx:start_idx + 2] or parents_data[start_idx:]
+            for j, parent_data in enumerate(school_parents):
                 parent = User(
                     username=f"parent{j+1}_{school.school_code.lower()}",
                     email=f"parent{j+1}@{school.school_code.lower()}.edu",
@@ -357,62 +394,72 @@ def create_students(schools, classes, parents, admin_ids):
         db = SessionLocal()
         student_role = db.query(Role).filter(Role.role_name == "Student").first()
         
-        students_data = [
-            {"first_name": "Alice", "last_name": "Anderson", "grade": "10"},
-            {"first_name": "Bob", "last_name": "Baker", "grade": "10"},
-            {"first_name": "Charlie", "last_name": "Clark", "grade": "10"},
-            {"first_name": "Diana", "last_name": "Davis", "grade": "11"},
-            {"first_name": "Ethan", "last_name": "Evans", "grade": "11"},
-            {"first_name": "Fiona", "last_name": "Foster", "grade": "11"},
+        first_names = [
+            "Alice", "Bob", "Charlie", "Diana", "Ethan", "Fiona", "Grace", "Henry",
+            "Isabella", "Jackson", "Lily", "Mason", "Natalie", "Owen", "Penelope",
+            "Quinn", "Riley", "Samuel", "Tessa", "Victor", "Willow"
+        ]
+        last_names = [
+            "Anderson", "Baker", "Clark", "Davis", "Evans", "Foster", "Green", "Hughes",
+            "Irwin", "Jones", "King", "Lopez", "Mitchell", "Nguyen", "Owens",
+            "Parker", "Quintana", "Roberts", "Stewart", "Turner", "Vasquez"
         ]
         
         students = []
-        parent_idx = 0
-        class_idx = 0
+        name_index = 0
         
         for i, school in enumerate(schools):
             school_classes = [c for c in classes if c.school_id == school.school_id]
             school_parents = [p for p in parents if p.school_id == school.school_id]
+            if not school_classes:
+                continue
             
-            # Create 3 students per school
-            for j, student_data in enumerate(students_data[i*3:(i+1)*3]):
-                student_user = User(
-                    username=f"student{j+1}_{school.school_code.lower()}",
-                    email=f"student{j+1}@{school.school_code.lower()}.edu",
-                    password_hash=get_password_hash("Student123!"),
-                    role_id=student_role.role_id,
-                    school_id=school.school_id,
-                    is_approved=True,
-                    first_name=student_data["first_name"],
-                    last_name=student_data["last_name"],
-                    created_by=admin_ids[i] if i < len(admin_ids) else admin_ids[0]
-                )
-                db.add(student_user)
-                db.flush()  # Get user_id
-                
-                # Find appropriate class for this grade
-                student_class = next((c for c in school_classes if c.grade_level == student_data["grade"]), school_classes[0] if school_classes else None)
-                
-                # Create student record
-                student = Student(
-                    student_id=student_user.user_id,
-                    grade_level=student_data["grade"],
-                    parent_id=school_parents[j % len(school_parents)].user_id if school_parents else None,
-                    class_id=student_class.class_id if student_class else None
-                )
-                db.add(student)
-                
-                # Assign student to class
-                if student_class:
+            admin_id = admin_ids[i] if i < len(admin_ids) else admin_ids[0]
+            
+            for class_obj in school_classes:
+                for n in range(5):  # create 5 students per class
+                    first_name = first_names[name_index % len(first_names)]
+                    last_name = last_names[(name_index + n) % len(last_names)]
+                    name_index += 1
+                    
+                    username = f"{class_obj.class_code.lower()}_student{n+1}_{school.school_code.lower()}"
+                    email = f"{username}@{school.school_code.lower()}.edu"
+                    
+                    student_user = User(
+                        username=username,
+                        email=email,
+                        password_hash=get_password_hash("Student123!"),
+                        role_id=student_role.role_id,
+                        school_id=school.school_id,
+                        is_approved=True,
+                        first_name=first_name,
+                        last_name=last_name,
+                        created_by=admin_id
+                    )
+                    db.add(student_user)
+                    db.flush()
+                    
+                    parent_id = None
+                    if school_parents:
+                        parent_id = school_parents[(n + i) % len(school_parents)].user_id
+                    
+                    student = Student(
+                        student_id=student_user.user_id,
+                        grade_level=class_obj.grade_level or "10",
+                        parent_id=parent_id,
+                        class_id=class_obj.class_id
+                    )
+                    db.add(student)
+                    
                     class_student = ClassStudent(
-                        class_id=student_class.class_id,
+                        class_id=class_obj.class_id,
                         student_id=student_user.user_id,
                         is_active=True,
                         enrolled_at=datetime.now()
                     )
                     db.add(class_student)
-                
-                students.append(student_user)
+                    
+                    students.append(student_user)
         
         db.commit()
         for student in students:
@@ -436,11 +483,15 @@ def create_sample_toxic_texts(students, classes):
         toxic_samples = [
             {"text": "You're so stupid!", "severity": "medium", "category": "Harassment/Insult"},
             {"text": "I hate you", "severity": "low", "category": "Toxicity"},
+            {"text": "Nobody wants you here.", "severity": "high", "category": "Bullying"},
+            {"text": "I'm going to make you regret this.", "severity": "critical", "category": "Threat"},
+            {"text": "You are such a loser.", "severity": "medium", "category": "Harassment/Insult"},
+            {"text": "Stop talking, you're annoying everyone.", "severity": "low", "category": "Harassment/Insult"},
         ]
         
         toxic_texts = []
-        # Create 1-2 toxic texts for some students
-        for i, student in enumerate(students[:3]):  # First 3 students
+        # Create incidents for a wider set of students
+        for i, student in enumerate(students[:12]):
             student_obj = db.query(Student).filter(Student.student_id == student.user_id).first()
             if student_obj and student_obj.class_id:
                 sample = toxic_samples[i % len(toxic_samples)]
@@ -449,8 +500,8 @@ def create_sample_toxic_texts(students, classes):
                     class_id=student_obj.class_id,
                     toxic_data={"text": sample["text"], "category": sample["category"]},
                     severity_level=sample["severity"],
-                    detected_at=datetime.now() - timedelta(days=random.randint(1, 7)),
-                    is_resolved=i == 0  # First one is resolved
+                    detected_at=datetime.now() - timedelta(days=random.randint(1, 14)),
+                    is_resolved=i % 3 == 0  # every third incident is resolved
                 )
                 db.add(toxic_text)
                 toxic_texts.append(toxic_text)

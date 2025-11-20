@@ -151,9 +151,26 @@ export function ToxicTextsPage() {
   const toxicTexts = toxicTextsData?.items || []
   const totalPages = toxicTextsData?.pages || 1
   const totalCount = toxicTextsData?.total || 0
+  const searchTerm = filters.search.trim().toLowerCase()
+  const matchesSearch = (toxicText: ToxicText) => {
+    if (!searchTerm) return true
+    const content = (toxicText.toxic_data?.text || '').toLowerCase()
+    const studentName =
+      toxicText.student?.username?.toLowerCase() ||
+      toxicText.student?.first_name?.toLowerCase() ||
+      ''
+    const studentEmail = toxicText.student?.email?.toLowerCase() || ''
+    const className = toxicText.class_obj?.class_name?.toLowerCase() || ''
+    const severity = toxicText.severity_level?.toLowerCase() || ''
+
+    return [content, studentName, studentEmail, className, severity].some(field =>
+      field.includes(searchTerm)
+    )
+  }
+  const filteredToxicTexts = toxicTexts.filter(matchesSearch)
   
   // Calculate statistics from all matching toxic texts (not just current page)
-  const allToxicTexts = allToxicTextsData?.items || []
+  const allToxicTexts = (allToxicTextsData?.items || []).filter(matchesSearch)
   const resolvedCount = allToxicTexts.filter(t => t.is_resolved).length
   const unresolvedCount = allToxicTexts.filter(t => !t.is_resolved).length
   
@@ -380,15 +397,14 @@ export function ToxicTextsPage() {
           </h3>
         </div>
         
-        {toxicTexts.length === 0 ? (
+        {filteredToxicTexts.length === 0 ? (
           <div className="p-8 text-center">
             <ShieldAlert className="h-12 w-12 text-gray-400 mx-auto mb-4" />
             <h3 className="text-lg font-medium text-gray-900 mb-2">No toxic texts found</h3>
             <p className="text-gray-500">
-              {filters.is_resolved === false 
+              {filters.is_resolved === false
                 ? 'There are no unresolved toxic texts at the moment.'
-                : 'No toxic texts match your current filters.'
-              }
+                : 'No toxic texts match your current filters or search.'}
             </p>
           </div>
         ) : (
@@ -420,7 +436,7 @@ export function ToxicTextsPage() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {toxicTexts.map((toxicText) => (
+                {filteredToxicTexts.map((toxicText) => (
                   <tr key={toxicText.toxic_id} className="hover:bg-gray-50">
                     <td className="px-6 py-4">
                       <div className="max-w-xs">

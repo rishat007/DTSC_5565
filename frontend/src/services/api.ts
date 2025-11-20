@@ -24,12 +24,12 @@ import {
   ClassStatistics,
   PaginatedResponse,
   MessageResponse,
-  Notification,
   NotificationListResponse,
   School,
   SchoolCreate,
   SchoolUpdate,
   SchoolListResponse,
+  RegistrationPayload,
 } from '@/types'
 
 class ApiService {
@@ -237,6 +237,11 @@ class ApiService {
 
   async getUserStatistics(): Promise<UserStatistics> {
     const response: AxiosResponse<UserStatistics> = await this.api.get('/users/statistics/overview')
+    return response.data
+  }
+
+  async registerUser(payload: RegistrationPayload): Promise<MessageResponse> {
+    const response: AxiosResponse<MessageResponse> = await this.api.post('/auth/register', payload)
     return response.data
   }
 
@@ -455,25 +460,56 @@ class ApiService {
   }
 
   // Toxic Text endpoints
-  async getToxicTexts(page = 1, size = 10, filters?: {
-    student_id?: number
-    class_id?: number
-    is_resolved?: boolean
-    severity_level?: string
-  }): Promise<PaginatedResponse<ToxicText>> {
+  async getToxicTexts(
+    page = 1,
+    size = 10,
+    filters?: {
+      student_id?: number
+      class_id?: number
+      is_resolved?: boolean
+      severity_level?: string
+      search?: string
+    }
+  ): Promise<PaginatedResponse<ToxicText>> {
     // Ensure page and size are numbers
     const pageNum = this.ensureInt(page, 1)
     const sizeNum = this.ensureInt(size, 10)
     // Ensure filter IDs are numbers if provided
-    const cleanFilters = filters ? {
-      ...filters,
-      student_id: filters.student_id !== undefined ? this.ensureInt(filters.student_id, 0) : undefined,
-      class_id: filters.class_id !== undefined ? this.ensureInt(filters.class_id, 0) : undefined,
-    } : {}
-    const response: AxiosResponse<PaginatedResponse<ToxicText>> = await this.api.get('/toxic-texts/', {
+    const cleanFilters = filters
+      ? {
+          ...filters,
+          student_id: filters.student_id !== undefined ? this.ensureInt(filters.student_id, 0) : undefined,
+          class_id: filters.class_id !== undefined ? this.ensureInt(filters.class_id, 0) : undefined,
+          search: filters.search?.trim() || undefined
+        }
+      : {}
+
+    const response: AxiosResponse<any> = await this.api.get('/toxic-texts/', {
       params: { page: pageNum, size: sizeNum, ...cleanFilters }
     })
-    return response.data
+
+    const backendData = response.data || {}
+    const backendItems = backendData.items || backendData.toxic_texts || []
+
+    const normalizedItems: ToxicText[] = backendItems.map((item: any) => ({
+      ...item,
+      student: item.student || item.student_info || item.student_data || item.student_details,
+      class_obj: item.class_obj || item.class_info || item.class || item.class_details
+    }))
+
+    const totalItems = backendData.total ?? normalizedItems.length
+    const responsePage = backendData.page ?? pageNum
+    const responseSize = backendData.size ?? sizeNum
+    const responsePages =
+      backendData.pages ?? (totalItems > 0 ? Math.ceil(totalItems / responseSize) : 1)
+
+    return {
+      items: normalizedItems,
+      total: totalItems,
+      page: responsePage,
+      size: responseSize,
+      pages: responsePages
+    }
   }
 
   async getToxicText(toxicId: number): Promise<ToxicText> {

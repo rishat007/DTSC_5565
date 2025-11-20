@@ -13,6 +13,18 @@ class ApprovalService:
     def __init__(self, db: Session):
         self.db = db
         self.audit_service = AuditService(db)
+
+    def get_request(self, request_id: int, include_relationships: bool = False) -> Optional[ApprovalRequest]:
+        """Fetch a single approval request, optionally eager-loading relationships."""
+        from sqlalchemy.orm import joinedload
+        query = self.db.query(ApprovalRequest)
+        if include_relationships:
+            query = query.options(
+                joinedload(ApprovalRequest.requester),
+                joinedload(ApprovalRequest.reviewer),
+                joinedload(ApprovalRequest.user),
+            )
+        return query.filter(ApprovalRequest.request_id == request_id).first()
     
     def create_approval_request(
         self,

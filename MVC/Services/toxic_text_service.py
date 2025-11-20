@@ -308,7 +308,7 @@ class ToxicTextService:
             recent_activity = []
             for tt in recent_toxic_texts:
                 recent_activity.append({
-                    "toxic_text_id": tt.toxic_text_id,
+                    "toxic_text_id": getattr(tt, "toxic_id", None),
                     "student_id": tt.student_id,
                     "class_id": tt.class_id,
                     "severity_level": tt.severity_level,
@@ -316,7 +316,7 @@ class ToxicTextService:
                     "detected_at": tt.detected_at.isoformat() if tt.detected_at else None,
                     "resolved_at": tt.resolved_at.isoformat() if tt.resolved_at else None,
                     "resolved_by": tt.resolved_by,
-                    "resolution_notes": tt.resolution_notes
+                    "resolution_notes": getattr(tt, "notes", None)
                 })
             
             return {

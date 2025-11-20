@@ -138,6 +138,10 @@ class UserService:
             username=user.username,
             password_hash=hashed_password,
             role_id=user.role_id,
+            school_id=user.school_id,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            phone=user.phone,
             created_by=created_by,
             is_approved=should_auto_approve
         )
@@ -163,7 +167,7 @@ class UserService:
                 user_id=db_user.user_id,
                 requested_action="create",
                 requested_by=created_by,
-                details={"user_data": user.dict()}
+                details={"user_data": user.dict(exclude={"password"})}
             )
         
         return db_user, approval_request

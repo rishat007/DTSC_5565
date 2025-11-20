@@ -122,6 +122,57 @@ async def get_pending_approval_requests(
         )
 
 
+@router.get("/{request_id}", response_model=ApprovalRequestResponse)
+async def get_approval_request(
+    request_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Fetch a specific approval request with relationship details."""
+    approval_service = ApprovalService(db)
+    request = approval_service.get_request(request_id, include_relationships=True)
+    if not request:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Approval request not found"
+        )
+    return convert_approval_to_response(request)
+
+
+@router.put("/{request_id}", response_model=ApprovalRequestResponse)
+async def update_approval_request(
+    request_id: int,
+    update: ApprovalRequestUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Update an approval request's status (approve or reject)."""
+    approval_service = ApprovalService(db)
+    try:
+        if update.status == "approved":
+            success = approval_service.approve_request(request_id, current_user.user_id)
+        else:
+            success = approval_service.reject_request(request_id, current_user.user_id)
+    except ValueError as ve:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Approval request not found or already processed"
+        )
+
+    updated_request = approval_service.get_request(request_id, include_relationships=True)
+    if not updated_request:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Approval request not found after update"
+        )
+    return convert_approval_to_response(updated_request)
+
+
 @router.post("/{request_id}/approve", response_model=MessageResponse)
 async def approve_approval_request(
     request_id: int,

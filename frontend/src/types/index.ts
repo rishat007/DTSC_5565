@@ -30,6 +30,10 @@ export interface UserCreate {
   username: string
   password: string
   role_id: number
+  school_id?: number
+  first_name?: string
+  last_name?: string
+  phone?: string
 }
 
 export interface UserUpdate {
@@ -41,6 +45,21 @@ export interface UserUpdate {
   last_name?: string
   phone?: string
   bio?: string
+}
+
+export interface RegistrationPayload {
+  email: string
+  username: string
+  password: string
+  role: 'Admin' | 'Teacher'
+  school_name?: string
+  school_code?: string
+  school_address?: string
+  school_phone?: string
+  school_email?: string
+  first_name?: string
+  last_name?: string
+  phone?: string
 }
 
 export interface LoginRequest {
