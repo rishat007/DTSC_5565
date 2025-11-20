@@ -67,10 +67,23 @@ async function getToday() {
 
 // ---------- Local model (HTTP) ----------
 async function callLocalModel(text) {
-  // allow override via storage
+  // allow override via storage, but validate it points to port 8001
   const { localModelUrl } = await chrome.storage.local.get('localModelUrl');
-  const endpoint = (localModelUrl && typeof localModelUrl === 'string')
-    ? localModelUrl : DEFAULT_LOCAL_ENDPOINT;
+  let endpoint = DEFAULT_LOCAL_ENDPOINT;
+  
+  // Only use stored URL if it's valid and points to port 8001 (ML server)
+  if (localModelUrl && typeof localModelUrl === 'string') {
+    // Validate that it's pointing to the ML server (port 8001)
+    if (localModelUrl.includes(':8001') || localModelUrl.includes('localhost:8001') || localModelUrl.includes('127.0.0.1:8001')) {
+      endpoint = localModelUrl;
+    } else {
+      // Stored URL is wrong (probably pointing to port 8000), use default
+      console.warn('[LOCAL_CLASSIFY] Stored localModelUrl points to wrong port, using default:', localModelUrl);
+      // Optionally fix it in storage
+      await chrome.storage.local.set({ localModelUrl: DEFAULT_LOCAL_ENDPOINT });
+    }
+  }
+  
   console.log('[LOCAL_CLASSIFY] fetch ->', endpoint);
   
   try {
@@ -114,9 +127,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       // Persist detection record
       const cfg = await chrome.storage.local.get([
-        'studentName', 'studentId', 'schoolCode', 'classCode', 'enableBackend', 'backendUrl'
+        'studentName', 'studentId', 'schoolCode', 'classCode', 'classId', 'enableBackend', 'backendUrl'
       ]);
 
+      // Local storage record (for extension history)
       const record = {
         studentName: cfg.studentName || '',
         studentId:   cfg.studentId   || '',
@@ -134,15 +148,57 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       detections.push(record);
       await chrome.storage.local.set({ detections });
 
-      if (cfg.enableBackend && cfg.backendUrl) {
+      // Submit to backend if enabled and we have required data
+      if (cfg.enableBackend && cfg.backendUrl && cfg.studentId && cfg.classId) {
         try {
-          await fetch(cfg.backendUrl, {
+          // Map score to severity level
+          const score = msg.payload?.score ?? 0;
+          let severity_level = 'low';
+          if (score >= 0.8) severity_level = 'critical';
+          else if (score >= 0.6) severity_level = 'high';
+          else if (score >= 0.4) severity_level = 'medium';
+
+          // Format payload to match backend expectations
+          const backendPayload = {
+            student_id: parseInt(cfg.studentId),
+            class_id: parseInt(cfg.classId),
+            toxic_data: {
+              text: msg.payload?.text || '',
+              url: msg.payload?.url || sender?.tab?.url || '',
+              timestamp: new Date().toISOString(),
+              context: 'Browser extension detection',
+              detected_by: 'browser_extension_v0.1.6',
+              confidence_score: score,
+              detection_method: 'ai_analysis',
+              category: msg.payload?.category || 'Toxicity'
+            },
+            severity_level: severity_level
+          };
+
+          // Construct the full endpoint URL
+          const backendEndpoint = `${cfg.backendUrl}/toxic-texts/browser-extension`;
+          console.log('[TOXIC_EVENT] Submitting to backend:', backendEndpoint, backendPayload);
+          
+          const response = await fetch(backendEndpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(record)
+            body: JSON.stringify(backendPayload)
           });
+
+          if (!response.ok) {
+            const errorText = await response.text();
+            console.error('[TOXIC_EVENT] Backend submission failed:', response.status, errorText);
+          } else {
+            const result = await response.json();
+            console.log('[TOXIC_EVENT] Backend submission successful:', result);
+          }
         } catch (e) {
-          // backend is optional; ignore failures
+          console.error('[TOXIC_EVENT] Backend submission error:', e);
+          // backend is optional; ignore failures but log them
+        }
+      } else {
+        if (!cfg.studentId || !cfg.classId) {
+          console.warn('[TOXIC_EVENT] Cannot submit to backend: missing studentId or classId');
         }
       }
 

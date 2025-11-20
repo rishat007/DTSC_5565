@@ -151,11 +151,18 @@
     classSelect.disabled = false;
     saveState.textContent = '';
     
-    // Pre-select if already saved
-    storageGet(['classCode'], (err, cfg) => {
-      if (!err && cfg.classCode) {
-        // Find class by code
-        const classObj = classes.find(c => c.class_code === cfg.classCode);
+    // Pre-select if already saved (check both classCode and classId)
+    storageGet(['classCode', 'classId'], (err, cfg) => {
+      if (!err) {
+        let classObj = null;
+        // Try to find by classId first (more reliable)
+        if (cfg.classId) {
+          classObj = classes.find(c => c.class_id === parseInt(cfg.classId));
+        }
+        // Fallback to classCode if classId not found
+        if (!classObj && cfg.classCode) {
+          classObj = classes.find(c => c.class_code === cfg.classCode);
+        }
         if (classObj) {
           classSelect.value = classObj.class_id;
           onClassChange();
@@ -226,12 +233,17 @@
     const classes = await fetchClasses(schoolCode);
     const selectedClass = classes.find(c => c.class_id === parseInt(classId));
     const actualClassCode = selectedClass?.class_code || '';
+    const actualClassId = selectedClass?.class_id || classId;
 
     const payload = {
       studentName: studentName,
       studentId: studentId,
+      classId: actualClassId, // Store class_id for backend submission
       schoolCode: schoolCode,
       classCode: actualClassCode,
+      backendUrl: API_BASE, // Main backend base URL (port 8000) - endpoint path is appended in service worker
+      localModelUrl: 'http://localhost:8001/classify', // ML server URL (port 8001) for toxicity classification
+      enableBackend: true, // Enable backend submission
       isActive: true,
       profileComplete: true,
       lastSyncedAt: Date.now()

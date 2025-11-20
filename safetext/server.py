@@ -27,7 +27,7 @@ classifier = pipeline(
 class Req(BaseModel):
     text: str
 
-def map_to_five_best(output, thresh=0.15):
+def map_to_five_best(output, thresh=0.10):
     """
     output: list of dicts like [{'label': 'toxic', 'score': 0.98}, ...] or single dict
     returns the category if score >= thresh, else None
@@ -115,9 +115,17 @@ def run_classifier(text: str):
     if not text or not text.strip():
         raise HTTPException(status_code=400, detail="text empty")
     output = classifier(text)
-    # With top_k=None, output is a list of all predictions
-    # We'll return the list and let map_to_five_best handle it
-    if isinstance(output, list):
+    # With top_k=None, output can be:
+    # - A list of lists: [[{label: 'toxic', score: 0.95}, ...]] (when text is a list)
+    # - A list of dicts: [{label: 'toxic', score: 0.95}, ...] (when text is a string)
+    # - A single dict: {label: 'toxic', score: 0.95} (shouldn't happen with top_k=None)
+    
+    # Handle nested list case (when classifier receives a list)
+    if isinstance(output, list) and len(output) > 0:
+        # If first element is also a list, unwrap it
+        if isinstance(output[0], list):
+            output = output[0]
+        # Now output should be a list of dicts
         return output
     # If it's a single dict (shouldn't happen with top_k=None), wrap it
     return [output] if isinstance(output, dict) else output
@@ -126,7 +134,7 @@ def run_classifier(text: str):
 async def classify(req: Req):
     try:
         output = run_classifier(req.text)
-        best = map_to_five_best(output, thresh=0.15)  # Lower threshold for better detection
+        best = map_to_five_best(output, thresh=0.10)  # Lower threshold (0.10) for better detection of subtle toxicity
         print(f"[CLASSIFY] Text: {req.text[:50]}... | Output: {output} | Result: {best}")
         return {"result": best}
     except Exception as e:
@@ -137,7 +145,7 @@ async def classify(req: Req):
 async def classify_get(text: str):
     try:
         output = run_classifier(text)
-        best = map_to_five_best(output, thresh=0.15)  # Lower threshold for better detection
+        best = map_to_five_best(output, thresh=0.10)  # Lower threshold for better detection
         print(f"[CLASSIFY GET] Text: {text[:50]}... | Output: {output} | Result: {best}")
         return {"result": best}
     except Exception as e:
