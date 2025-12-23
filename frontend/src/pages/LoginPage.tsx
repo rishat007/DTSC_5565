@@ -788,28 +788,28 @@ export function LoginPage() {
             </button>
           </div>
 
-          <div className="text-center space-y-2 bg-gradient-to-r from-purple-50 via-pink-50 to-blue-50 p-4 rounded-xl border border-purple-100">
-            <p className="text-sm font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-pink-600">
-              Testing Credentials:
-            </p>
-            <div className="text-xs text-gray-700 space-y-1.5">
-              <p className="hover:text-purple-600 transition-colors">
-                <span className="font-bold text-purple-600">Super Admin:</span> superadmin@safetext.edu / SuperAdmin123!
-              </p>
-              <p className="hover:text-pink-600 transition-colors">
-                <span className="font-bold text-pink-600">Admin:</span> admin@lhs001.edu / Admin123!
-              </p>
-              <p className="hover:text-blue-600 transition-colors">
-                <span className="font-bold text-blue-600">Teacher:</span> teacher1@lhs001.edu / Teacher123!
-              </p>
-              <p className="hover:text-indigo-600 transition-colors">
-                <span className="font-bold text-indigo-600">Parent:</span> parent1@lhs001.edu / Parent123!
-              </p>
-              <p className="hover:text-cyan-600 transition-colors">
-                <span className="font-bold text-cyan-600">Student:</span> student1@lhs001.edu / Student123!
-              </p>
-            </div>
-          </div>
+          {/* <div className="text-center space-y-2 bg-gradient-to-r from-purple-50 via-pink-50 to-blue-50 p-4 rounded-xl border border-purple-100"> */}
+            {/* <p className="text-sm font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-pink-600"> */}
+              {/* Testing Credentials: */}
+            {/* </p> */}
+            {/* <div className="text-xs text-gray-700 space-y-1.5"> */}
+              {/* <p className="hover:text-purple-600 transition-colors"> */}
+                {/* <span className="font-bold text-purple-600">Super Admin:</span> superadmin@safetext.edu / SuperAdmin123! */}
+              {/* </p> */}
+              {/* <p className="hover:text-pink-600 transition-colors"> */}
+                {/* <span className="font-bold text-pink-600">Admin:</span> admin@lhs001.edu / Admin123! */}
+              {/* </p> */}
+              {/* <p className="hover:text-blue-600 transition-colors"> */}
+                {/* <span className="font-bold text-blue-600">Teacher:</span> teacher1@lhs001.edu / Teacher123! */}
+              {/* </p> */}
+              {/* <p className="hover:text-indigo-600 transition-colors"> */}
+                {/* <span className="font-bold text-indigo-600">Parent:</span> parent1@lhs001.edu / Parent123! */}
+              {/* </p> */}
+              {/* <p className="hover:text-cyan-600 transition-colors"> */}
+                {/* <span className="font-bold text-cyan-600">Student:</span> student1@lhs001.edu / Student123! */}
+              {/* </p> */}
+            {/* </div> */}
+          {/* </div> */}
 
         <div className="text-center text-sm text-slate-600">
           <span>Need an account? </span>
